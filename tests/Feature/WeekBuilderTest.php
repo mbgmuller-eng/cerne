@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\ActivityType;
+use App\Enums\GymBodyPart;
 use App\Enums\GymEquipmentAccess;
 use App\Enums\GymGoal;
 use App\Enums\GymLevel;
@@ -297,6 +298,42 @@ class WeekBuilderTest extends TestCase
             $this->assertSame(2, $treino->workoutExercises->filter(fn ($i) => $i->exercise->muscle_group === GymMuscleGroup::Core)->count(), $treino->name);
             $this->assertNotContains('Afundo', $treino->workoutExercises->map(fn ($i) => $i->exercise->name)->all());
         }
+    }
+
+    public function test_as_partes_marcadas_acompanham_o_treino_quando_as_pernas_mudam_de_dia(): void
+    {
+        $this->seed(GymExerciseCatalogSeeder::class);
+        $this->treino();
+        app(ActivityService::class)->saveCommitment(['activity' => 'tennis', 'weekday' => 1, 'minutes' => 75, 'effort' => 7]);
+
+        // Pernas no Treino A (segunda, véspera do tênis): o treino muda de dia e leva as partes dele.
+        Livewire::test(WeekPreferences::class)
+            ->set('gymDays', ['0', '2', '4'])->set('workouts', '3')->set('level', 'intermediate')
+            ->set('split.0', 'lower')->set('split.1', 'upper')->set('split.2', 'pull')
+            ->assertSet('parts.2', ['back', 'biceps', 'abs'])
+            ->set('parts.0', ['quads', 'calves'])->assertSet('absEvery', false)
+            ->set('parts.1', ['biceps', 'triceps', 'abs'])
+            ->call('preview')->assertHasNoErrors()->assertSee('Trabalha:')
+            ->call('saveGym')->assertHasNoErrors();
+
+        $this->assertSame([['quads', 'calves'], ['biceps', 'triceps', 'abs'], ['back', 'biceps', 'abs']], app(ActivityService::class)->profile()->gym_parts);
+
+        $trabalhadas = app(GymPlanService::class)->activePlan()->workouts()->with('workoutExercises.exercise')->orderBy('position')->get()
+            ->map(fn ($t) => $t->workoutExercises->map(fn ($i) => GymBodyPart::of($i->exercise->name, $i->exercise->muscle_group)->value)->unique()->sort()->values()->all())
+            ->all();
+
+        $this->assertSame([['abs', 'biceps', 'triceps'], ['calves', 'quads'], ['abs', 'back', 'biceps']], $trabalhadas);
+
+        // A tela reabre com o que foi marcado.
+        Livewire::test(WeekPreferences::class)->assertSet('parts.0', ['quads', 'calves']);
+    }
+
+    public function test_abdomen_em_todos_marca_e_desmarca_em_cada_treino_e_treino_vazio_e_recusado(): void
+    {
+        Livewire::test(WeekPreferences::class)->set('workouts', '2')
+            ->set('absEvery', false)->assertSet('parts.0', GymBodyPart::defaultsFor('full'))
+            ->set('absEvery', true)->assertSet('parts.1', GymBodyPart::clean([...GymBodyPart::defaultsFor('full'), 'abs']))
+            ->set('parts.1', [])->call('save')->assertHasErrors('parts.1');
     }
 
     public function test_a_semana_montada_mostra_os_exercicios_o_roteiro_e_o_dia_reservado(): void

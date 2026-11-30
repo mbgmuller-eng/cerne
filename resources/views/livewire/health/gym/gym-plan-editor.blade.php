@@ -1,5 +1,4 @@
 @use('App\Enums\GymMeasureType')
-@use('App\Enums\GymMuscleGroup')
 
 <div class="space-y-6">
 
@@ -63,6 +62,7 @@
                         @if ($treino->focus)
                             <p class="text-sm text-slate-500 sm:text-xs dark:text-slate-400">{{ $treino->focus }}</p>
                         @endif
+                        <x-gym.trains :exercicios="$treino->workoutExercises->map(fn ($i) => [$i->exercise->name, $i->exercise->muscle_group])->all()" />
                     </div>
                     <div class="flex items-center gap-2 sm:gap-1">
                         <button type="button" wire:click="moveWorkout('{{ $treino->id }}', -1)" @disabled($loop->first) class="btn-ghost w-10 border border-slate-200 px-0 py-2 text-sm disabled:opacity-30 sm:w-auto sm:px-2 sm:border-0 sm:px-2 sm:py-1 sm:text-xs dark:border-white/10" aria-label="Subir treino">↑</button>
@@ -181,29 +181,53 @@
 
             <div class="grid gap-4 @sm:grid-cols-2">
                 <div class="@sm:col-span-2">
-                    <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">Exercício</label>
-                    <input type="text" wire:model.live="exName" list="gym-exercise-names" @disabled($editingExisting) class="input mt-1.5 disabled:opacity-60" placeholder="Ex.: Supino reto com halteres">
-                    <datalist id="gym-exercise-names">
-                        @foreach ($exerciseNames as $nome) <option value="{{ $nome }}"></option> @endforeach
-                    </datalist>
+                    <label class="block text-xs font-medium text-slate-500 dark:text-slate-400" for="ex-parte">Grupo muscular</label>
+                    <select id="ex-parte" wire:model.live="exPart" @disabled($editingExisting) class="select mt-1.5 w-full disabled:opacity-60">
+                        @foreach ($partesDoCorpo as $valor => $rotulo)
+                            <option value="{{ $valor }}">{{ $rotulo }}</option>
+                        @endforeach
+                    </select>
+                    @error('exGroup') <p class="mt-1 text-xs text-red-700 dark:text-red-400">{{ $message }}</p> @enderror
+                </div>
+
+                @unless ($editingExisting)
+                    <div class="@sm:col-span-2" data-exercicios-do-grupo>
+                        <label class="block text-xs font-medium text-slate-500 dark:text-slate-400" for="ex-busca">Exercícios de {{ mb_strtolower($partesDoCorpo[$exPart] ?? '') }}</label>
+                        <input id="ex-busca" type="search" wire:model.live.debounce.250ms="exSearch" class="input mt-1.5" placeholder="Buscar neste grupo">
+                        <div class="mt-2 max-h-56 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 dark:divide-white/10 dark:border-white/10">
+                            @forelse ($opcoesDaParte as $opcao)
+                                <button type="button" wire:click="pickExercise('{{ $opcao['key'] }}')" wire:key="opcao-{{ $opcao['key'] }}" aria-pressed="{{ $exName === $opcao['name'] ? 'true' : 'false' }}"
+                                    class="flex w-full items-center justify-between gap-3 px-3 py-2 text-left {{ $exName === $opcao['name'] ? 'bg-saude-800 text-white' : 'hover:bg-slate-50 dark:hover:bg-white/5' }}">
+                                    <span class="min-w-0">
+                                        <span class="block text-sm {{ $exName === $opcao['name'] ? '' : 'text-slate-800 dark:text-slate-200' }}">{{ $opcao['name'] }}</span>
+                                        @if ($opcao['equipment'])
+                                            <span class="block text-xs {{ $exName === $opcao['name'] ? 'text-white/80' : 'text-slate-500 dark:text-slate-400' }}">{{ $opcao['equipment'] }}</span>
+                                        @endif
+                                    </span>
+                                    @if ($opcao['own'])
+                                        <span class="shrink-0 text-xs {{ $exName === $opcao['name'] ? 'text-white/80' : 'text-saude-800 dark:text-saude-200' }}">Você já usa</span>
+                                    @endif
+                                </button>
+                            @empty
+                                <p class="px-3 py-5 text-center text-xs text-slate-400">Nenhum exercício neste grupo {{ $exSearch !== '' ? 'bate com a busca' : 'para incluir' }}.</p>
+                            @endforelse
+                        </div>
+                        <p class="mt-1 text-xs text-slate-400">{{ count($opcoesDaParte) }} {{ count($opcoesDaParte) === 1 ? 'opção' : 'opções' }}. Os que já estão neste treino não aparecem.</p>
+                    </div>
+                @endunless
+
+                <div class="@sm:col-span-2">
+                    <label class="block text-xs font-medium text-slate-500 dark:text-slate-400" for="ex-nome">{{ $editingExisting ? 'Exercício' : 'Exercício escolhido' }}</label>
+                    <input id="ex-nome" type="text" wire:model.live.debounce.400ms="exName" @disabled($editingExisting) class="input mt-1.5 disabled:opacity-60" placeholder="Escolha na lista ou digite um nome novo">
                     @if ($catalogHint)
                         <p class="mt-1 text-xs text-saude-800 dark:text-saude-200">{{ $catalogHint }}</p>
-                    @else
-                        <p class="mt-1 text-xs text-slate-400">Digite um nome do catálogo para preencher grupo, tipo e foto sozinho.</p>
+                    @elseif (! $editingExisting)
+                        <p class="mt-1 text-xs text-slate-400">Não achou na lista? Digite o nome: ele entra no grupo escolhido.</p>
                     @endif
                     @error('exName') <p class="mt-1 text-xs text-red-700 dark:text-red-400">{{ $message }}</p> @enderror
                 </div>
 
-                <div>
-                    <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">Grupo muscular</label>
-                    <select wire:model="exGroup" @disabled($editingExisting) class="select mt-1.5 w-full disabled:opacity-60">
-                        @foreach (GymMuscleGroup::options() as $valor => $rotulo)
-                            <option value="{{ $valor }}">{{ $rotulo }}</option>
-                        @endforeach
-                    </select>
-                </div>
-
-                <div>
+                <div class="@sm:col-span-2">
                     <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">Medido por</label>
                     <select wire:model.live="exType" @disabled($editingExisting) class="select mt-1.5 w-full disabled:opacity-60">
                         @foreach (GymMeasureType::options() as $valor => $rotulo)

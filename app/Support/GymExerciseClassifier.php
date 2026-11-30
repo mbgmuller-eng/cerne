@@ -152,9 +152,16 @@ final class GymExerciseClassifier
             }
         }
 
-        foreach (['rosca', 'martelo', 'scott'] as $palavra) {
+        foreach (['biceps', 'rosca', 'martelo', 'scott'] as $palavra) {
             if (str_contains($n, $palavra)) {
                 return 'biceps';
+            }
+        }
+
+        // Os que a biblioteca põe em braços sem dizer "tríceps" no nome: supinos de pegada fechada, mergulhos e extensões.
+        foreach (['pegada fechada', 'mergulho', 'jm press', 'body-up', 'extensao', 'supino', 'flexao'] as $palavra) {
+            if (str_contains($n, $palavra)) {
+                return 'triceps';
             }
         }
 

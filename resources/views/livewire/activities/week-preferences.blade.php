@@ -30,12 +30,10 @@
             <select wire:model.live="workouts" class="select mt-1.5 w-full">@foreach (range(2, 6) as $n)<option value="{{ $n }}">{{ $n }}</option>@endforeach</select>
         </div>
 
-        <div class="grid gap-3 sm:grid-cols-3">
+        <div class="space-y-2" data-partes-do-corpo>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Em cada treino, escolha o foco e marque as partes do corpo. Cada parte marcada ganha ao menos um exercício.</p>
             @foreach ($split as $i => $foco)
-                <div wire:key="foco-{{ $i }}-{{ count($split) }}">
-                    <label class="{{ $campo }}">Treino {{ chr(65 + $i) }}</label>
-                    <select wire:model.live="split.{{ $i }}" class="select mt-1.5 w-full">@foreach ($focos as $v => $r)<option value="{{ $v }}">{{ $r }}</option>@endforeach</select>
-                </div>
+                <x-gym.workout-parts :i="$i" :focos="$focos" :partes="$partesDoCorpo" wire:key="treino-partes-{{ $i }}-{{ count($split) }}" />
             @endforeach
         </div>
 
@@ -76,6 +74,7 @@
             @foreach ($rascunho['workouts'] as $i => $t)
                 <details class="rounded-lg border border-slate-200 px-3 py-2 dark:border-white/10" wire:key="rascunho-{{ $variant }}-{{ $i }}" @if ($i === 0) open @endif>
                     <summary class="cursor-pointer text-sm font-medium text-slate-800 dark:text-slate-100">{{ $t['name'] }} · {{ $t['focus'] }} · {{ count($t['exercises']) }} exercícios</summary>
+                    <x-gym.trains class="mt-2" :exercicios="array_map(fn ($e) => [$e['name'], \App\Enums\GymMuscleGroup::from($e['group_value'])], $t['exercises'])" />
                     <ul class="mt-2 divide-y divide-slate-100 text-sm dark:divide-white/10">
                         @foreach ($t['exercises'] as $e)
                             <li class="flex flex-wrap items-baseline justify-between gap-x-3 py-1">

@@ -4,6 +4,7 @@ namespace App\Support\Rules;
 
 use App\Enums\ActivityType;
 use App\Enums\BodyRegion;
+use App\Enums\GymBodyPart;
 use App\Enums\GymGoal;
 use App\Enums\GymLevel;
 use App\Enums\GymMeasureType;
@@ -80,6 +81,20 @@ final class RuleBook
 
         $regras[] = self::rule('session_guides', 'Roteiro das sessões e dose de entrada', 'O formato de cada sessão. Estilo, técnica e o que a pessoa pode fazer são do profissional. Para quem está entrando ou voltando, a sessão começa na dose de entrada e aumenta '.SessionGuide::INTRO_STEP.' min por semana.', ['Atividade', 'Entrada e roteiro (exemplo de 30 min)'],
             array_map(fn (ActivityType $t) => [$t->label(), 'entrada de '.(SessionGuide::INTRO[$t->value] ?? 30).' min. '.implode(' ', SessionGuide::steps($t, 30))], SessionGuide::guided()));
+
+        $regras[] = self::rule('body_parts', 'Partes do corpo em cada treino',
+            'O que vem marcado para cada foco; a pessoa marca e desmarca. Cada parte marcada ganha ao menos um exercício, mesmo que o treino passe do usual para o tempo (a tela avisa). O tempo que sobra dá um segundo exercício às partes maiores, e o abdômen leva até '.GymWorkoutGenerator::ABS_PER_WORKOUT.'. No treino automático da Academia o abdômen já vem marcado.',
+            ['Foco', 'Vem marcado'],
+            array_map(fn (string $foco, string $rotulo) => [$rotulo, implode(', ', array_map(fn (string $p) => mb_strtolower(GymBodyPart::from($p)->label()), GymBodyPart::defaultsFor($foco)))],
+                array_keys(GymWorkoutGenerator::SPLIT_CHOICES), array_values(GymWorkoutGenerator::SPLIT_CHOICES)));
+
+        $regras[] = self::rule('body_part_names', 'Como o exercício é separado em braços e pernas', self::EQUIPMENT_NOTE.' Peito, costas, ombros, antebraço, glúteos e abdômen seguem o grupo muscular do exercício.', ['Parte', 'Como é reconhecida'], [
+            ['Bíceps ou tríceps', 'exercício de braço com bíceps, rosca, martelo ou scott no nome é bíceps; os demais são tríceps'],
+            ['Posterior de coxa', 'exercício de perna com: '.implode(', ', GymBodyPart::HAMSTRING_WORDS)],
+            ['Panturrilha', 'exercício de perna reconhecido como panturrilha pelo nome'],
+            ['Glúteos', 'o grupo glúteos e, entre os de perna, abdutor e abdução'],
+            ['Quadríceps e adutores', 'os demais exercícios de perna'],
+        ]);
 
         $regras[] = self::rule('weight_loss_strength', 'Musculação no objetivo Emagrecer', 'O que o treino automático e a atualização do programa usam para quem tem nível intermediário.', ['Tipo', 'Séries, repetições e descanso'], [
             ['Composto (exemplo: supino reto)', self::prescription('Supino reto', GymMuscleGroup::Chest)],

@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Health\Gym;
 
+use App\Enums\GymBodyPart;
 use App\Enums\GymEquipmentAccess;
 use App\Enums\GymGoal;
 use App\Enums\GymLevel;
@@ -59,6 +60,12 @@ class GymPlanGenerator extends Component
 
     public int $minutes = 60;
 
+    /** @var list<string> o foco de cada treino */
+    public array $split = [];
+
+    /** @var list<list<string>> as partes do corpo de cada treino */
+    public array $parts = [];
+
     public string $access = 'full_gym';
 
     /** @var list<string> */
@@ -102,7 +109,70 @@ class GymPlanGenerator extends Component
         if ($plano !== null) {
             $this->step = 'review';
             $this->fillFrom($plano);
+
+            return;
         }
+
+        $this->resetSplit();
+    }
+
+    public function updatedDays(): void
+    {
+        $this->resetSplit();
+    }
+
+    public function updatedSportDays(): void
+    {
+        $this->syncSplit();
+    }
+
+    public function updatedSeason(): void
+    {
+        $this->syncSplit();
+    }
+
+    /** Trocar o foco de um treino troca o que vem marcado nele (sem posição, a divisão inteira mudou). */
+    public function updatedSplit(mixed $foco, ?string $posicao = null): void
+    {
+        if ($posicao === null) {
+            $this->parts = array_map(fn (string $f) => $this->defaultParts($f), array_values($this->split));
+
+            return;
+        }
+
+        $this->parts[(int) $posicao] = $this->defaultParts((string) $foco);
+    }
+
+    /** Quantos treinos a fase terá de fato: com esporte, a temporada e a frequência dele podem pedir menos que os dias escolhidos. */
+    private function workoutCount(): int
+    {
+        $dias = max(2, min(6, (int) $this->days));
+
+        if ($this->focus !== 'sport') {
+            return $dias;
+        }
+
+        return max(2, min($dias, GymWorkoutGenerator::maxDaysWithSport(GymSeason::tryFrom($this->season) ?? GymSeason::OffSeason, (int) $this->sportDays)));
+    }
+
+    /** Só refaz a divisão quando o número de treinos muda: o que a pessoa já marcou não se perde por mexer em outro campo. */
+    private function syncSplit(): void
+    {
+        if (count($this->split) !== $this->workoutCount()) {
+            $this->resetSplit();
+        }
+    }
+
+    private function resetSplit(): void
+    {
+        $this->split = GymWorkoutGenerator::defaultSplit($this->workoutCount());
+        $this->parts = array_map(fn (string $foco) => $this->defaultParts($foco), $this->split);
+    }
+
+    /** Para o corpo e para o foco, o abdômen também vem marcado: tirar é com a pessoa. @return list<string> */
+    private function defaultParts(string $foco): array
+    {
+        return GymBodyPart::clean([...GymBodyPart::defaultsFor($foco), GymBodyPart::Abs->value]);
     }
 
     /** Escolher o esporte sugere o objetivo de academia que costuma servir a ele; a pessoa pode trocar. */
@@ -111,6 +181,8 @@ class GymPlanGenerator extends Component
         if ($valor === 'sport') {
             $this->goal = GymSport::tryFrom($this->sport)?->defaultGoal()->value ?? $this->goal;
         }
+
+        $this->syncSplit();
     }
 
     public function updatedSport(string $valor): void
@@ -136,6 +208,7 @@ class GymPlanGenerator extends Component
 
         if ($plano->sport !== null) {
             $this->season = $temporada;
+            $this->syncSplit();
         }
 
         if ($this->upgradeLevel && ($proximo = $review->levelSuggestion($plano->level)) !== null) {
@@ -166,7 +239,13 @@ class GymPlanGenerator extends Component
             'sport' => [$this->focus === 'sport' ? 'required' : 'nullable', Rule::in(GymSport::values())],
             'sportDays' => [$this->focus === 'sport' ? 'required' : 'nullable', 'integer', 'min:1', 'max:7'],
             'season' => [$this->focus === 'sport' ? 'required' : 'nullable', Rule::in(GymSeason::values())],
-        ], attributes: ['sport' => 'esporte', 'sportDays' => 'vezes por semana no esporte', 'season' => 'fase da temporada']);
+            'split' => ['array', 'max:6'],
+            'split.*' => [Rule::in(array_keys(GymWorkoutGenerator::SPLIT_CHOICES))],
+            'parts' => ['array', 'max:6'],
+            'parts.*' => ['array', 'min:1'],
+            'parts.*.*' => [Rule::in(array_keys(GymBodyPart::trainableOptions()))],
+        ], ['parts.*.min' => 'Marque ao menos uma parte do corpo em cada treino.', 'parts.*.required' => 'Marque ao menos uma parte do corpo em cada treino.'],
+            ['sport' => 'esporte', 'sportDays' => 'vezes por semana no esporte', 'season' => 'fase da temporada']);
 
         $this->variant = 0;
         $this->draft = $generator->generate($this->input($plans));
@@ -274,6 +353,8 @@ class GymPlanGenerator extends Component
 
         return view('livewire.health.gym.gym-plan-generator', [
             'objetivos' => GymGoal::cases(),
+            'focos' => GymWorkoutGenerator::SPLIT_CHOICES,
+            'partesDoCorpo' => GymBodyPart::trainableOptions(),
             'niveis' => GymLevel::options(),
             'acessos' => GymEquipmentAccess::options(),
             'restricoes' => GymRestriction::options(),
@@ -325,6 +406,15 @@ class GymPlanGenerator extends Component
         $this->sport = $plano->sport?->value ?? $this->sport;
         $this->sportDays = $plano->sport_days ?? $this->sportDays;
         $this->season = $plano->season?->value ?? $this->season;
+
+        $this->resetSplit();
+        $guardado = $plano->workout_layout ?? [];
+
+        // O que a pessoa marcou na fase vale de novo, enquanto o número de treinos for o mesmo.
+        if (count($guardado['split'] ?? []) === count($this->split) && count($guardado['parts'] ?? []) === count($this->split)) {
+            $this->split = array_values($guardado['split']);
+            $this->parts = array_values($guardado['parts']);
+        }
     }
 
     private function input(GymPlanService $plans): GymGeneratorInput
@@ -348,6 +438,8 @@ class GymPlanGenerator extends Component
             $limites['restrictions'],
             $limites['avoid'],
             $limites['exclude'],
+            split: array_values(array_intersect($this->split, array_keys(GymWorkoutGenerator::SPLIT_CHOICES))),
+            parts: array_values(array_map(fn ($p) => GymBodyPart::clean((array) $p), $this->parts)),
         );
     }
 

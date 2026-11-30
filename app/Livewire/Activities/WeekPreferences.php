@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Activities;
 
+use App\Enums\GymBodyPart;
 use App\Enums\GymEquipmentAccess;
 use App\Enums\GymLevel;
 use App\Livewire\Activities\Concerns\ActivityScreen;
@@ -35,6 +36,9 @@ class WeekPreferences extends Component
 
     /** @var list<string> */
     public array $split = [];
+
+    /** @var list<list<string>> as partes do corpo de cada treino */
+    public array $parts = [];
 
     public bool $absEvery = true;
 
@@ -71,6 +75,8 @@ class WeekPreferences extends Component
         }
 
         $this->absEvery = $perfil->gym_split === null ? true : (bool) $perfil->abs_every_workout;
+        $guardadas = array_values((array) $perfil->gym_parts);
+        $this->parts = count($guardadas) === count($this->split) ? $guardadas : array_map(fn (string $f) => $this->defaultParts($f), $this->split);
         $this->cardio = (bool) $perfil->cardio_in_workout;
         $this->level = $perfil->gym_level ?: 'intermediate';
         $this->equipment = $perfil->equipment ?: 'full_gym';
@@ -81,7 +87,41 @@ class WeekPreferences extends Component
     {
         $n = max(2, min(6, (int) $valor));
         $this->split = self::DEFAULT_SPLITS[$n];
+        $this->parts = array_map(fn (string $f) => $this->defaultParts($f), $this->split);
         $this->previewing = false;
+    }
+
+    /** Trocar o foco de um treino troca o que vem marcado nele (sem posição, a divisão inteira mudou). */
+    public function updatedSplit(mixed $foco, ?string $posicao = null): void
+    {
+        if ($posicao === null) {
+            $this->parts = array_map(fn (string $f) => $this->defaultParts($f), array_values($this->split));
+
+            return;
+        }
+
+        $this->parts[(int) $posicao] = $this->defaultParts((string) $foco);
+    }
+
+    /** "Abdômen em todos" marca ou desmarca o abdômen em cada treino. */
+    public function updatedAbsEvery(bool $todos): void
+    {
+        foreach ($this->parts as $i => $partes) {
+            $outras = array_diff($partes, [GymBodyPart::Abs->value]);
+            $this->parts[$i] = GymBodyPart::clean($todos ? [...$outras, GymBodyPart::Abs->value] : $outras);
+        }
+    }
+
+    /** Marcar ou desmarcar o abdômen num treino acerta a caixa "em todos". */
+    public function updatedParts(): void
+    {
+        $this->absEvery = $this->parts !== [] && collect($this->parts)->every(fn (array $p) => in_array(GymBodyPart::Abs->value, $p, true));
+    }
+
+    /** @return list<string> */
+    private function defaultParts(string $foco): array
+    {
+        return GymBodyPart::clean([...GymBodyPart::defaultsFor($foco), ...($this->absEvery ? [GymBodyPart::Abs->value] : [])]);
     }
 
     public function updated(string $campo): void
@@ -100,16 +140,22 @@ class WeekPreferences extends Component
             'dayMinutes.*' => ['required', 'integer', 'between:15,240'],
             'split' => ['array', 'max:6'],
             'split.*' => [Rule::in(array_keys(GymWorkoutGenerator::SPLIT_CHOICES))],
+            'parts' => ['array', 'max:6'],
+            'parts.*' => ['array', 'min:1'],
+            'parts.*.*' => [Rule::in(array_keys(GymBodyPart::trainableOptions()))],
             'level' => ['required', Rule::in(GymLevel::values())],
             'equipment' => ['required', Rule::in(GymEquipmentAccess::values())],
             'avoided' => ['nullable', 'string', 'max:2000'],
-        ], ['dayMinutes.*.between' => 'O tempo de cada dia vai de 15 a 240 minutos.'], ['level' => 'nível', 'equipment' => 'onde treina', 'avoided' => 'o que não quer fazer']);
+        ], [
+            'dayMinutes.*.between' => 'O tempo de cada dia vai de 15 a 240 minutos.',
+            'parts.*.min' => 'Marque ao menos uma parte do corpo em cada treino.', 'parts.*.required' => 'Marque ao menos uma parte do corpo em cada treino.',
+        ], ['level' => 'nível', 'equipment' => 'onde treina', 'avoided' => 'o que não quer fazer']);
 
         $perfil = $activities->profile();
         $activities->saveProfile((array) $perfil->goals, $this->gymDays, (int) $perfil->session_minutes, (bool) $perfil->consider_limitations);
         $activities->savePreferences([
             'day_minutes' => collect($this->gymDays)->mapWithKeys(fn ($d) => [(int) $d => $this->dayMinutes[(int) $d]])->all(),
-            'gym_split' => $this->split, 'abs_every_workout' => $this->absEvery, 'cardio_in_workout' => $this->cardio,
+            'gym_split' => $this->split, 'gym_parts' => $this->parts, 'abs_every_workout' => $this->absEvery, 'cardio_in_workout' => $this->cardio,
             'gym_level' => $this->level, 'equipment' => $this->equipment, 'avoided_exercises' => preg_split('/\r\n|\r|\n/', $this->avoided),
         ]);
 
@@ -161,6 +207,7 @@ class WeekPreferences extends Component
         return view('livewire.activities.week-preferences', [
             'dias' => ActivityWeekService::DAYS,
             'focos' => GymWorkoutGenerator::SPLIT_CHOICES,
+            'partesDoCorpo' => GymBodyPart::trainableOptions(),
             'niveis' => GymLevel::options(),
             'equipamentos' => GymEquipmentAccess::options(),
             'rascunho' => $rascunho,

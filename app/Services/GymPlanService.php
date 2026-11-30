@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\ActivityRecordStatus;
 use App\Enums\ActivityType;
+use App\Enums\GymBodyPart;
 use App\Enums\GymEquipmentAccess;
 use App\Enums\GymGoal;
 use App\Enums\GymLevel;
@@ -325,6 +326,7 @@ class GymPlanService
                     'days_per_week' => $i['days'] ?? null, 'session_minutes' => $i['minutes'] ?? null,
                     'equipment_access' => GymEquipmentAccess::tryFrom((string) ($i['access'] ?? '')), 'restrictions' => $i['restrictions'] ?? [],
                     'sport' => GymSport::tryFrom((string) ($i['sport'] ?? '')), 'sport_days' => $i['sport_days'] ?? null, 'season' => GymSeason::tryFrom((string) ($i['season'] ?? '')),
+                    'workout_layout' => $i['layout'] ?? null,
                 ]);
             }
 
@@ -387,6 +389,7 @@ class GymPlanService
     public function swapOptions(GymWorkoutExercise $item, string $busca = '', bool $todosGrupos = false, int $limite = 40): array
     {
         $atual = $item->exercise;
+        $parte = GymBodyPart::of($atual->name, $atual->muscle_group);
         $busca = GymExerciseCatalog::normalizeName($busca);
         $todos = $todosGrupos || $busca !== '';
         $excluidos = GymWorkoutExercise::query()->where('workout_id', $item->workout_id)->with('exercise')->get()
@@ -399,6 +402,7 @@ class GymPlanService
             ->map(fn (GymExercise $e) => [
                 'key' => 'own:'.$e->id, 'name' => $e->name, 'group' => $e->muscle_group->label(), 'equipment' => null,
                 'photo' => $e->image_path !== null, 'own' => true, 'same_type' => $e->measure_type === $atual->measure_type,
+                'same_part' => GymBodyPart::of($e->name, $e->muscle_group) === $parte,
             ]);
 
         $nomesProprios = $proprios->map(fn (array $o) => GymExerciseCatalog::normalizeName($o['name']))->all();
@@ -410,14 +414,46 @@ class GymPlanService
             ->map(fn (GymExerciseCatalog $c) => [
                 'key' => 'catalog:'.$c->id, 'name' => $c->name, 'group' => $c->muscle_group->label(), 'equipment' => $c->equipment_hint,
                 'photo' => $c->image_path !== null, 'own' => false, 'same_type' => $c->measure_type === $atual->measure_type,
+                'same_part' => GymBodyPart::of($c->name, $c->muscle_group) === $parte,
             ]);
 
         return $proprios->concat($catalogo)
             ->reject(fn (array $o) => in_array(GymExerciseCatalog::normalizeName($o['name']), $excluidos, true))
             ->when($busca !== '', fn ($c) => $c->filter(fn (array $o) => str_contains(GymExerciseCatalog::normalizeName($o['name'].' '.$o['equipment']), $busca)))
-            ->sortBy([['same_type', 'desc'], ['own', 'desc'], ['name', 'asc']])
+            // Quem tira um bíceps vê os bíceps primeiro, antes do resto dos braços.
+            ->sortBy([['same_part', 'desc'], ['same_type', 'desc'], ['own', 'desc'], ['name', 'asc']])
             ->take($limite)
-            ->map(fn (array $o) => collect($o)->except('same_type')->all())
+            ->map(fn (array $o) => collect($o)->except(['same_type', 'same_part'])->all())
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Os exercícios de UMA parte do corpo, para incluir num treino: os que a pessoa já usa e depois os do catálogo, sem repetir nome e sem os
+     * que já estão no treino. Nada de outra parte entra, nem na busca.
+     *
+     * @return list<array{key: string, name: string, equipment: ?string, own: bool}>
+     */
+    public function exercisesOfPart(GymBodyPart $parte, string $busca = '', ?string $treinoId = null): array
+    {
+        $busca = GymExerciseCatalog::normalizeName($busca);
+        $noTreino = $treinoId === null ? [] : GymWorkoutExercise::query()->where('workout_id', $treinoId)->with('exercise')->get()
+            ->map(fn (GymWorkoutExercise $i) => GymExerciseCatalog::normalizeName($i->exercise->name))->all();
+        $grupo = $parte->muscleGroup();
+        $daParte = fn (GymExercise|GymExerciseCatalog $e) => GymBodyPart::of($e->name, $e->muscle_group) === $parte;
+
+        $proprios = GymExercise::query()->where('muscle_group', $grupo->value)->get()->filter($daParte)
+            ->map(fn (GymExercise $e) => ['key' => 'own:'.$e->id, 'name' => $e->name, 'equipment' => null, 'own' => true]);
+        $nomesProprios = $proprios->map(fn (array $o) => GymExerciseCatalog::normalizeName($o['name']))->all();
+
+        $catalogo = GymExerciseCatalog::query()->active()->withoutInstructions()->where('muscle_group', $grupo->value)->get()->filter($daParte)
+            ->reject(fn (GymExerciseCatalog $c) => in_array(GymExerciseCatalog::normalizeName($c->name), $nomesProprios, true))
+            ->map(fn (GymExerciseCatalog $c) => ['key' => 'catalog:'.$c->id, 'name' => $c->name, 'equipment' => $c->equipment_hint, 'own' => false]);
+
+        return $proprios->concat($catalogo)
+            ->reject(fn (array $o) => in_array(GymExerciseCatalog::normalizeName($o['name']), $noTreino, true))
+            ->when($busca !== '', fn ($c) => $c->filter(fn (array $o) => str_contains(GymExerciseCatalog::normalizeName($o['name'].' '.$o['equipment']), $busca)))
+            ->sortBy([['own', 'desc'], ['name', 'asc']])
             ->values()
             ->all();
     }

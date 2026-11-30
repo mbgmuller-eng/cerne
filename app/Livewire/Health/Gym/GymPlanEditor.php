@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Health\Gym;
 
+use App\Enums\GymBodyPart;
 use App\Enums\GymMeasureType;
 use App\Enums\GymMuscleGroup;
 use App\Livewire\Concerns\RequiresActiveProfile;
@@ -42,6 +43,11 @@ class GymPlanEditor extends Component
     public ?string $editingItemId = null;
     public string $exName = '';
     public string $exGroup = 'chest';
+    /** A parte do corpo escolhida no formulário (GymBodyPart): é ela que decide quais exercícios a lista oferece. */
+    public string $exPart = 'chest';
+    public string $exSearch = '';
+    /** O nome veio de um toque na lista (e não do teclado): trocar de grupo o tira. */
+    public bool $exFromList = false;
     public string $exType = 'load_reps';
     public string $exSets = '3';
     public string $exRepsMin = '';
@@ -136,6 +142,7 @@ class GymPlanEditor extends Component
         $this->exerciseWorkoutId = $item->workout_id;
         $this->exName = $item->exercise->name;
         $this->exGroup = $item->exercise->muscle_group->value;
+        $this->exPart = GymBodyPart::of($item->exercise->name, $item->exercise->muscle_group)->value;
         $this->exType = $item->exercise->measure_type->value;
         $this->exSets = (string) $item->target_sets;
         $this->exRepsMin = (string) ($item->target_reps_min ?? '');
@@ -194,6 +201,66 @@ class GymPlanEditor extends Component
         $this->showExerciseForm = false;
     }
 
+    /** Escolher o grupo muscular troca a lista. O exercício que veio do catálogo ou da lista sai; o que a pessoa digitou fica. */
+    public function updatedExPart(string $valor): void
+    {
+        if ($this->editingItemId !== null) {
+            return;
+        }
+
+        $parte = GymBodyPart::tryFrom($valor) ?? GymBodyPart::Chest;
+        $this->exPart = $parte->value;
+        $this->exSearch = '';
+
+        if ($this->exFromList || $this->catalogMatchId !== null) {
+            $this->clearChosenExercise();
+        }
+
+        $this->exGroup = $parte->muscleGroup()->value;
+    }
+
+    /** Escolheu um exercício na lista do grupo: preenche o nome e o que o Cerne já sabe dele. Nada é gravado até o "Salvar". */
+    public function pickExercise(string $chave): void
+    {
+        if ($this->editingItemId !== null) {
+            return;
+        }
+
+        [$tipo, $id] = array_pad(explode(':', $chave, 2), 2, '');
+        $proprio = $tipo === 'own' ? GymExercise::query()->findOrFail($id) : null;
+        $escolhido = $proprio ?? GymExerciseCatalog::query()->active()->withoutInstructions()->findOrFail($id);
+
+        $this->clearChosenExercise();
+        $this->exName = $escolhido->name;
+        $this->updatedExName();
+
+        // O exercício que a pessoa já tem vale como está gravado para ela, mesmo que o catálogo diga outra coisa.
+        if ($proprio !== null) {
+            $this->exGroup = $proprio->muscle_group->value;
+            $this->exType = $proprio->measure_type->value;
+            $this->updatedExType();
+        }
+
+        $this->exPart = GymBodyPart::of($escolhido->name, $proprio?->muscle_group ?? $escolhido->muscle_group)->value;
+        $this->exFromList = true;
+        $this->resetErrorBag('exName');
+    }
+
+    private function clearChosenExercise(): void
+    {
+        $doCatalogo = $this->catalogMatchId !== null ? GymExerciseCatalog::query()->withoutInstructions()->find($this->catalogMatchId)?->equipment_hint : null;
+
+        // O equipamento que o Cerne preencheu sai junto; o que a pessoa escreveu fica.
+        if ($doCatalogo !== null && $this->exEquipment === $doCatalogo) {
+            $this->exEquipment = '';
+        }
+
+        $this->exName = '';
+        $this->exFromList = false;
+        $this->catalogMatchId = null;
+        $this->catalogHint = null;
+    }
+
     /**
      * Nome bateu exato com o catálogo compartilhado? Preenche grupo, tipo
      * e pausa sozinho — a pessoa ainda pode mudar tudo antes de salvar.
@@ -205,6 +272,7 @@ class GymPlanEditor extends Component
             return;
         }
 
+        $this->exFromList = false;
         $nome = trim($this->exName);
         // Comparação sem caixa e sem acento ("agachamento" acha "Agachamento"),
         // feita em PHP: não depende da collation do banco.
@@ -222,14 +290,15 @@ class GymPlanEditor extends Component
 
         $this->catalogMatchId = $catalogo->id;
         $this->exGroup = $catalogo->muscle_group->value;
+        $this->exPart = GymBodyPart::of($catalogo->name, $catalogo->muscle_group)->value;
         $this->exType = $catalogo->measure_type->value;
         $this->updatedExType();
         if ($catalogo->equipment_hint !== null && trim($this->exEquipment) === '') {
             $this->exEquipment = $catalogo->equipment_hint;
         }
 
-        $partes = array_filter([$catalogo->muscle_group->label(), $catalogo->equipment_hint]);
-        $this->catalogHint = 'Do catálogo — '.implode(' · ', $partes).($catalogo->imageUrl() ? ' · já tem foto' : '');
+        $partes = array_filter([GymBodyPart::from($this->exPart)->label(), $catalogo->equipment_hint]);
+        $this->catalogHint = 'Do catálogo: '.implode(' · ', $partes).($catalogo->imageUrl() ? ' · já tem foto' : '');
     }
 
     public function saveExercise(GymPlanService $service): void
@@ -338,10 +407,11 @@ class GymPlanEditor extends Component
             'workouts' => $plan
                 ? $plan->workouts()->with('workoutExercises.exercise', 'workoutExercises.defaultEquipment')->get()
                 : collect(),
-            // Sugestões do datalist: o que a pessoa já usou + o catálogo compartilhado, sem repetir nome.
-            'exerciseNames' => GymExercise::query()->pluck('name')
-                ->merge(GymExerciseCatalog::query()->active()->pluck('name'))
-                ->unique()->sort()->values(),
+            // Só os exercícios do grupo muscular escolhido, para incluir um novo.
+            'opcoesDaParte' => $this->showExerciseForm && $this->editingItemId === null
+                ? $service->exercisesOfPart(GymBodyPart::tryFrom($this->exPart) ?? GymBodyPart::Chest, $this->exSearch, $this->exerciseWorkoutId)
+                : [],
+            'partesDoCorpo' => GymBodyPart::options(),
             'equipmentNames' => GymEquipment::query()->orderBy('name')->pluck('name'),
             'swapItem' => $swapItem,
             'swapOptions' => $swapItem ? $service->swapOptions($swapItem, $this->swapSearch, $this->swapAllGroups) : [],
@@ -353,7 +423,7 @@ class GymPlanEditor extends Component
     private function resetExerciseForm(): void
     {
         $this->reset(
-            'editingItemId', 'exerciseWorkoutId', 'exName', 'exGroup', 'exType', 'exSets',
+            'editingItemId', 'exerciseWorkoutId', 'exName', 'exGroup', 'exPart', 'exSearch', 'exFromList', 'exType', 'exSets',
             'exRepsMin', 'exRepsMax', 'exDuration', 'exRest', 'exEquipment', 'exNotes',
             'exImage', 'removeImage', 'exImageUrl', 'catalogMatchId', 'catalogHint',
         );

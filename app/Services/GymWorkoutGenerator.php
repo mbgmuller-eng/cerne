@@ -2,9 +2,11 @@
 
 namespace App\Services;
 
+use App\Enums\GymBodyPart;
 use App\Enums\GymEquipmentAccess;
 use App\Enums\GymGoal;
 use App\Enums\GymLevel;
+use App\Enums\GymMuscleGroup;
 use App\Enums\GymSeason;
 use App\Models\GymExercise;
 use App\Models\GymExerciseCatalog;
@@ -39,6 +41,18 @@ class GymWorkoutGenerator
 
     /** Quantos espaços de abdômen cada treino leva quando a pessoa pede abdômen em todos. */
     public const ABS_PER_WORKOUT = 2;
+
+    /** @return list<string> o foco de cada treino quando o Cerne divide pelos dias (as opções de SPLIT_CHOICES) */
+    public static function defaultSplit(int $dias): array
+    {
+        return array_map(fn (string $t) => str_starts_with($t, 'full_') ? 'full' : $t, self::SPLITS[max(2, min(6, $dias))]);
+    }
+
+    /** O teto de dias de academia de quem pratica um esporte: a temporada manda, e quem pratica quase todo dia faz no máximo três. */
+    public static function maxDaysWithSport(GymSeason $temporada, int $vezesNoEsporte): int
+    {
+        return $vezesNoEsporte >= 5 ? min($temporada->maxDays(), 3) : $temporada->maxDays();
+    }
 
     /** @var array<string, list<array{0: string, 1: string}>> espaços de cada tipo de treino: [grupo, tipo] */
     private const SLOTS = [
@@ -81,23 +95,34 @@ class GymWorkoutGenerator
         $cardio = $this->cardioPool($in);
         [$dias, $notasDoEsporte] = $this->daysAndNotes($in);
         $estrutura = $in->split !== [] ? $this->structureFor($in->split) : self::SPLITS[$dias];
-        // Com a divisão escolhida pela pessoa, é ela que diz quantos treinos há.
+        // Com a divisão escolhida pela pessoa, é ela que diz quantos treinos há; com esporte, o limite da temporada continua valendo.
+        $estrutura = $in->sport !== null ? array_slice($estrutura, 0, $dias) : $estrutura;
         $dias = $in->split !== [] ? count($estrutura) : $dias;
         $quantos = $this->exerciseCount($in, $in->minutes);
         $usadosNoPlano = [];
         $avisos = [];
         $treinos = [];
 
+        $avisosDeTempo = [];
+
         foreach ($estrutura as $i => $tipo) {
             $linhas = [];
             $usadosNoTreino = [];
             $doTreino = $this->exerciseCount($in, $in->workoutMinutes[$i] ?? $in->minutes);
+            $partes = $in->byBodyParts() ? $this->partsFor($in, $i, $tipo) : [];
+            $espacos = $partes !== [] ? $this->slotsFromParts($partes, $doTreino, $in, $i) : $this->slotsFor($tipo, $doTreino, $in, $i);
 
-            foreach ($this->slotsWithAbs($this->slotsFor($tipo, $doTreino, $in, $i), $doTreino, $in) as [$grupo, $especie]) {
+            if ($partes !== [] && count($espacos) > $doTreino) {
+                // Treinos na mesma situação viram um aviso só.
+                $avisosDeTempo[count($espacos).':'.$doTreino.':'.($in->workoutMinutes[$i] ?? $in->minutes)][] = chr(65 + $i);
+            }
+
+            foreach ($espacos as [$grupo, $especie]) {
                 $escolhido = $this->pick($pool, $grupo, $especie, $usadosNoTreino, $usadosNoPlano, $in->variant, $in->avoid, $in->keep);
 
                 if ($escolhido === null) {
-                    $avisos[$grupo] = $this->label($grupo);
+                    $parte = str_starts_with($especie, 'part:') ? GymBodyPart::from(substr($especie, 5)) : null;
+                    $avisos[$parte?->value ?? $grupo] = $parte !== null ? mb_strtolower($parte->label()) : $this->label($grupo);
 
                     continue;
                 }
@@ -116,7 +141,11 @@ class GymWorkoutGenerator
                 $linhas[0]['notes'] = trim(($linhas[0]['notes'] ?? '').' '.self::WARM_UP);
             }
 
-            $treinos[] = ['name' => 'Treino '.chr(65 + $i), 'focus' => self::FOCUS[$tipo], 'exercises' => $linhas];
+            $treinos[] = [
+                'name' => 'Treino '.chr(65 + $i), 'focus' => self::FOCUS[$tipo], 'exercises' => $linhas,
+                // O que o treino de fato trabalha, para a tela dizer antes de salvar.
+                'trains' => GymBodyPart::trained(array_map(fn (array $l) => [$l['name'], GymMuscleGroup::from($l['group_value'])], $linhas)),
+            ];
         }
 
         return [
@@ -125,17 +154,37 @@ class GymWorkoutGenerator
                 'goal' => $in->goal->value, 'level' => $in->level->value, 'days' => $dias, 'minutes' => $in->minutes,
                 'access' => $in->access->value, 'restrictions' => array_map(fn ($r) => $r->value, $in->restrictions),
                 'sport' => $in->sport?->value, 'sport_days' => $in->sport !== null ? $in->sportDays : null, 'season' => $in->sport !== null ? $in->season?->value : null,
+                'layout' => $in->parts !== [] ? ['split' => array_slice($in->split, 0, $dias), 'parts' => array_slice($in->parts, 0, $dias)] : null,
             ],
             'name' => 'Treino automático: '.($in->sport !== null ? $in->sport->shortLabel().', '.mb_strtolower(($in->season ?? GymSeason::OffSeason)->label()) : mb_strtolower($in->goal->label())).' ('.$dias.' dias)',
             'summary' => $this->summary($in, $dias, $quantos),
             // As orientações viram o texto "Orientações da fase" da Academia quando a pessoa salva.
             'notes' => $notasDoEsporte,
-            'warnings' => array_values(array_map(
+            'warnings' => [...array_values(array_map(
                 fn (string $grupo) => "Não encontrei exercício de {$grupo} que combine com o que você tem e com as restrições. O treino ficou sem esse grupo em alguns dias.",
                 array_unique($avisos),
-            )),
+            )), ...$this->timeWarnings($avisosDeTempo)],
             'workouts' => $treinos,
         ];
+    }
+
+    /**
+     * @param  array<string, list<string>>  $grupos  "exercícios:usual:minutos" => letras dos treinos
+     * @return list<string>
+     */
+    private function timeWarnings(array $grupos): array
+    {
+        $avisos = [];
+
+        foreach ($grupos as $chave => $letras) {
+            [$exercicios, $usual, $minutos] = explode(':', $chave);
+            $varios = count($letras) > 1;
+            $nomes = $varios ? 'Treinos '.implode(', ', array_slice($letras, 0, -1)).' e '.end($letras) : 'Treino '.$letras[0];
+            $avisos[] = "{$nomes}: para trabalhar todas as partes marcadas, ".($varios ? 'cada um fica' : 'fica')
+                ." com {$exercicios} exercícios (o usual para {$minutos} min são {$usual}). Desmarque uma parte se o tempo apertar.";
+        }
+
+        return $avisos;
     }
 
     /**
@@ -150,12 +199,14 @@ class GymWorkoutGenerator
     {
         $busca = C::normalize($busca);
         $todos = $todosGrupos || $busca !== '';
+        // Quem tira um bíceps vê os bíceps primeiro, antes do resto dos braços.
+        $parte = GymBodyPart::of($linha['name'], GymMuscleGroup::from($linha['group_value']))->value;
 
         return $this->pool($in, incluirCardio: $linha['group_value'] === 'cardio')->reject(fn (array $e) => in_array($e['id'], $jaNoTreino, true))
             ->when(! $todos, fn (Collection $c) => $c->filter(fn (array $e) => $e['group'] === $linha['group_value']))
             ->when($busca !== '', fn (Collection $c) => $c->filter(fn (array $e) => str_contains(C::normalize($e['name'].' '.$e['equipment']), $busca)))
-            ->map(fn (array $e) => $e + ['rank' => $e['kind'] === ($linha['kind'] ?? null) ? 0 : 1])
-            ->sortBy([['rank', 'asc'], ['score', 'desc'], ['name', 'asc']])
+            ->map(fn (array $e) => $e + ['part_rank' => $e['part'] === $parte ? 0 : 1, 'rank' => $e['kind'] === ($linha['kind'] ?? null) ? 0 : 1])
+            ->sortBy([['part_rank', 'asc'], ['rank', 'asc'], ['score', 'desc'], ['name', 'asc']])
             ->take($limite)
             ->map(fn (array $e) => ['key' => 'catalog:'.$e['id'], 'id' => $e['id'], 'name' => $e['name'], 'group' => $e['label'], 'equipment' => $e['equipment']])
             ->values()
@@ -236,7 +287,7 @@ class GymWorkoutGenerator
             ->map(fn (GymExerciseCatalog $c) => [
                 'id' => $c->id, 'name' => $c->name, 'norm' => C::normalize($c->name), 'group' => $c->muscle_group->value, 'label' => $c->muscle_group->label(),
                 'equipment' => $c->equipment_hint, 'measure' => $c->measure_type->value,
-                'kind' => $this->kindOf($c), 'arm' => C::armPart($c->name), 'calf' => C::isCalf($c->name),
+                'kind' => $this->kindOf($c), 'arm' => C::armPart($c->name), 'calf' => C::isCalf($c->name), 'part' => GymBodyPart::of($c->name, $c->muscle_group)->value,
                 'pref' => C::preference($c->equipment_hint, $c->name, $in->level), 'family' => C::family($c->name),
                 // O básico do grupo manda; o nível puxa para o equipamento que ele prefere (iniciante, aparelho guiado).
                 'score' => C::priority($c->name) * 3 + C::preference($c->equipment_hint, $c->name, $in->level) * 4 + $this->sportBonus($c->name, $in),
@@ -272,7 +323,8 @@ class GymWorkoutGenerator
      */
     private function pick(Collection $pool, string $grupo, string $especie, array $noTreino, array $noPlano, int $variant, array $evitar = [], array $manter = []): ?array
     {
-        foreach ([$especie, 'any'] as $tentativa) {
+        // Pedido de uma parte do corpo (bíceps, panturrilha...) não vira "qualquer um do grupo": melhor avisar que faltou.
+        foreach (str_starts_with($especie, 'part:') ? [$especie] : [$especie, 'any'] as $tentativa) {
             $candidatos = $pool->filter(fn (array $e) => $e['group'] === $grupo && ! isset($noTreino[$e['id']]) && $this->matches($e, $tentativa))
                 ->sortBy([['score', 'desc'], ['name', 'asc']])->values();
 
@@ -291,8 +343,16 @@ class GymWorkoutGenerator
 
             // Sem alternativa, repetir o exercício da fase anterior é melhor que ficar sem o grupo.
             $semRepetir = $candidatos->reject(fn (array $e) => in_array($e['norm'], $evitar, true));
+
             $ideais = $semRepetir->reject(fn (array $e) => isset($noPlano[$e['id']]) || in_array($e['family'], $familias, true))->values();
             $novos = $semRepetir->reject(fn (array $e) => isset($noPlano[$e['id']]))->values();
+
+            // Quem pediu para variar prefere outro tipo do mesmo grupo, ainda inédito, a repetir o da fase anterior.
+            if ($evitar !== [] && $novos->isEmpty() && $tentativa !== 'any' && ! str_starts_with($tentativa, 'part:')
+                && $pool->contains(fn (array $e) => $e['group'] === $grupo && ! isset($noTreino[$e['id']]) && ! isset($noPlano[$e['id']]) && ! in_array($e['norm'], $evitar, true))) {
+                continue;
+            }
+
             $qualquerNovo = $candidatos->reject(fn (array $e) => isset($noPlano[$e['id']]))->values();
             $lista = match (true) {
                 $ideais->isNotEmpty() => $ideais,
@@ -310,6 +370,10 @@ class GymWorkoutGenerator
     /** @param  array<string, mixed>  $e */
     private function matches(array $e, string $especie): bool
     {
+        if (str_starts_with($especie, 'part:')) {
+            return ($e['part'] ?? null) === substr($especie, 5);
+        }
+
         return match ($especie) {
             'compound', 'isolation' => $e['kind'] === $especie && ! $e['calf'],
             'biceps', 'triceps' => $e['arm'] === $especie,
@@ -379,20 +443,79 @@ class GymWorkoutGenerator
     }
 
     /**
-     * Abdômen em todos os treinos: os espaços de core vão para o fim, sempre na mesma quantidade, tomando o lugar dos últimos do dia.
+     * O que o treino da posição $i trabalha: o marcado pela pessoa; sem marcação, o ponto de partida do foco. Com "abdômen em todos", o
+     * abdômen entra em qualquer caso.
      *
-     * @param  list<array{0: string, 1: string}>  $espacos
-     * @return list<array{0: string, 1: string}>
+     * @return list<string>
      */
-    private function slotsWithAbs(array $espacos, int $quantos, GymGeneratorInput $in): array
+    private function partsFor(GymGeneratorInput $in, int $i, string $tipo): array
     {
-        if (! $in->absEvery) {
-            return $espacos;
+        $partes = GymBodyPart::clean($in->parts[$i] ?? []);
+
+        if ($partes === []) {
+            $partes = GymBodyPart::defaultsFor($tipo);
         }
 
-        $semCore = array_values(array_filter($espacos, fn (array $e) => $e[0] !== 'core'));
+        if ($in->absEvery) {
+            $partes[] = GymBodyPart::Abs->value;
+        }
 
-        return [...array_slice($semCore, 0, max(2, $quantos - self::ABS_PER_WORKOUT)), ...array_fill(0, self::ABS_PER_WORKOUT, ['core', 'any'])];
+        return GymBodyPart::clean($partes);
+    }
+
+    /**
+     * Os espaços de um treino montado pelas partes do corpo. Cada parte marcada ganha UM exercício antes de qualquer outra coisa: nenhuma some
+     * porque o tempo acabou (já aconteceu: o abdômen tomava o lugar de bíceps e tríceps). O que sobra do tempo dá um segundo exercício às
+     * maiores. Ordem: os grandes, os extras, os pequenos e o abdômen no fim.
+     *
+     * @param  list<string>  $partes
+     * @return list<array{0: string, 1: string}>
+     */
+    private function slotsFromParts(array $partes, int $quantos, GymGeneratorInput $in, int $indice): array
+    {
+        $primeiro = [
+            'quads' => ['legs', 'part:quads'], 'hamstrings' => ['legs', 'part:hamstrings'], 'chest' => ['chest', 'compound'], 'back' => ['back', 'compound'],
+            'glutes' => ['glutes', 'any'], 'shoulders' => ['shoulders', 'compound'], 'biceps' => ['arms', 'part:biceps'], 'triceps' => ['arms', 'part:triceps'],
+            'forearms' => ['forearms', 'any'], 'calves' => ['legs', 'part:calves'],
+        ];
+        $grandes = array_values(array_intersect(['quads', 'hamstrings', 'chest', 'back', 'glutes', 'shoulders'], $partes));
+        $pequenas = array_values(array_intersect(['biceps', 'triceps', 'forearms', 'calves'], $partes));
+        $temAbdomen = in_array(GymBodyPart::Abs->value, $partes, true);
+        $obrigatorios = count($grandes) + count($pequenas);
+        $abdomen = $temAbdomen ? max(1, min(self::ABS_PER_WORKOUT, $quantos - $obrigatorios)) : 0;
+        $sobra = max(0, $quantos - $obrigatorios - $abdomen);
+
+        $segundos = [
+            'back' => ['back', 'any'], 'chest' => ['chest', 'isolation'], 'quads' => ['legs', 'part:quads'], 'hamstrings' => ['legs', 'part:hamstrings'],
+            'glutes' => ['glutes', 'any'], 'shoulders' => ['shoulders', 'isolation'], 'biceps' => ['arms', 'part:biceps'], 'triceps' => ['arms', 'part:triceps'],
+            'calves' => ['legs', 'part:calves'], 'forearms' => ['forearms', 'any'],
+        ];
+        $extras = [];
+
+        // O esporte usa até dois dos lugares que sobram para o que ele pede e o treino comum deixaria de fora.
+        if ($in->sport !== null && $sobra > 0) {
+            $doEsporte = $in->sport->extraSlots();
+
+            for ($k = 0; $k < min($sobra, $quantos >= 7 ? 2 : 1); $k++) {
+                $extras[] = $doEsporte[($indice * 2 + $k) % count($doEsporte)];
+            }
+        }
+
+        // Duas voltas bastam: um treino não repete a mesma parte mais que três vezes.
+        for ($volta = 0; $volta < 2 && count($extras) < $sobra; $volta++) {
+            foreach ($segundos as $parte => $espaco) {
+                if (count($extras) < $sobra && in_array($parte, $partes, true)) {
+                    $extras[] = $espaco;
+                }
+            }
+        }
+
+        return [
+            ...array_map(fn (string $p) => $primeiro[$p], $grandes),
+            ...$extras,
+            ...array_map(fn (string $p) => $primeiro[$p], $pequenas),
+            ...array_fill(0, $abdomen, ['core', 'any']),
+        ];
     }
 
     // --- Esporte -----------------------------------------------------------------------------------------------------
@@ -412,12 +535,8 @@ class GymWorkoutGenerator
         }
 
         $temporada = $in->season ?? GymSeason::OffSeason;
-        $teto = $temporada->maxDays();
+        $teto = self::maxDaysWithSport($temporada, $in->sportDays);
         $notas = [];
-
-        if ($in->sportDays >= 5) {
-            $teto = min($teto, 3);
-        }
 
         if ($dias > $teto) {
             $notas[] = "Limitei a {$teto} treinos de academia por semana: ".($in->sportDays >= 5 ? 'você pratica o esporte quase todo dia' : mb_strtolower($temporada->label()).' pede menos academia').'.';

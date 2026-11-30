@@ -408,6 +408,11 @@ Dado de saúde pessoal (só o dono vê; `IsPersonalHealthData`). Regras que não
   (`rest_seconds`; vazia na prancha) e conta em regressiva depois de cada série, **menos da última** (`GymSessionRun::completeTimedSet`).
   Condicionamento **intervalado** (HIIT) nasce como séries de esforço com pausa leve (8 × 30 s + 60 s), nunca um cronômetro único e longo
   (`GymWorkoutGenerator::cardioRow`: rodadas = tempo do bloco ÷ (esforço + pausa), de 4 a 12); cardio contínuo segue com 1 série.
+- **Partes do corpo de cada treino** (`GymBodyPart`, mais fino que o grupo muscular: braços vira bíceps e tríceps, pernas vira quadríceps, posterior e panturrilha, tudo pelo NOME; entra no `RuleBook`). O treino automático da Academia e o da semana
+  perguntam o foco e as partes de cada treino (`<x-gym.workout-parts>`; trocar o foco repõe o marcado, ao menos uma por treino) e o gerador monta POR ELAS (`GymWorkoutGenerator::slotsFromParts`): **cada parte marcada ganha um exercício antes de
+  qualquer extra**, mesmo passando do usual para o tempo (a tela avisa). Já aconteceu: o abdômen em todos os treinos tomava os últimos lugares e bíceps e tríceps sumiam. Guardado em `gym_plans.workout_layout` e `activity_profiles.gym_parts`
+  (na semana, as partes andam junto do foco quando o treino de pernas muda de dia). Com esporte, a tela já mostra o número de treinos que a temporada permite. Onde se lista um treino, a linha "Trabalha:" (`<x-gym.trains>`) sai dos exercícios de agora.
+- **Incluir exercício começa pelo grupo muscular** (as mesmas partes): a lista (`GymPlanService::exercisesOfPart`) só traz exercícios daquela parte, inclusive na busca; digitar um nome novo continua valendo e ele nasce no grupo escolhido. Na troca, os da mesma parte vêm primeiro.
 - **A fase guarda as respostas do gerador** (`gym_plans.goal/level/days_per_week/session_minutes/equipment_access/restrictions`, preenchidas
   por `createPlanFromDraft`; fase montada à mão fica sem objetivo até a pessoa defini-lo na tela da Academia, `setPlanGoal`).
 - **Hora de trocar a fase** (`GymPhaseReviewService::review`, status ok/soon/due/slow): prazo por objetivo (hipertrofia e saúde geral 8 a 12

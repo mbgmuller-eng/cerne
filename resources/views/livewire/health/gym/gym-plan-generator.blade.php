@@ -153,7 +153,7 @@
 
                     <div>
                         <label class="{{ $campo }}">Vezes por semana no esporte</label>
-                        <select wire:model="sportDays" class="select mt-1.5 w-full">
+                        <select wire:model.live="sportDays" class="select mt-1.5 w-full">
                             @foreach (range(1, 7) as $n) <option value="{{ $n }}">{{ $n }} {{ $n === 1 ? 'vez' : 'vezes' }}</option> @endforeach
                         </select>
                         <p class="mt-1 text-xs text-slate-400">Quanto mais você pratica, menos academia o treino pede.</p>
@@ -164,7 +164,7 @@
                         <legend class="{{ $campo }}">Em que fase da temporada você está</legend>
                         @foreach ($temporadas as $t)
                             <label class="flex items-start gap-2 text-sm text-slate-700 dark:text-slate-300">
-                                <input type="radio" wire:model="season" value="{{ $t->value }}" class="mt-1">
+                                <input type="radio" wire:model.live="season" value="{{ $t->value }}" class="mt-1">
                                 <span><span class="font-medium">{{ $t->label() }}</span> <span class="block text-xs text-slate-500 dark:text-slate-400">{{ $t->hint() }}</span></span>
                             </label>
                         @endforeach
@@ -211,7 +211,7 @@
 
                 <div>
                     <label class="{{ $campo }}">{{ $focus === 'sport' ? 'Dias de academia por semana' : 'Dias por semana' }}</label>
-                    <select wire:model="days" class="select mt-1.5 w-full">
+                    <select wire:model.live="days" class="select mt-1.5 w-full">
                         @foreach (range(2, 6) as $n) <option value="{{ $n }}">{{ $n }} dias</option> @endforeach
                     </select>
                     @error('days') <p class="mt-1 text-xs text-red-700 dark:text-red-400">{{ $message }}</p> @enderror
@@ -224,6 +224,19 @@
                     </select>
                     @error('minutes') <p class="mt-1 text-xs text-red-700 dark:text-red-400">{{ $message }}</p> @enderror
                 </div>
+            </div>
+
+            <div class="card space-y-3 p-5" data-partes-do-corpo>
+                <div>
+                    <h2 class="text-sm font-semibold text-slate-900 dark:text-white">O que cada treino vai trabalhar</h2>
+                    <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Cada parte marcada ganha ao menos um exercício. Escolha o foco e depois marque ou desmarque o que quiser.</p>
+                    @if (count($split) < $days)
+                        <p class="mt-1 text-xs text-amber-700 dark:text-amber-300">Com o esporte nesta fase da temporada, são {{ count($split) }} treinos de academia por semana.</p>
+                    @endif
+                </div>
+                @foreach ($split as $i => $foco)
+                    <x-gym.workout-parts :i="$i" :focos="$focos" :partes="$partesDoCorpo" wire:key="treino-partes-{{ $i }}" />
+                @endforeach
             </div>
 
             <fieldset class="card space-y-3 p-5">
@@ -307,6 +320,8 @@
         @foreach ($draft['workouts'] as $w => $treino)
             <section class="card p-5" wire:key="rascunho-{{ $w }}">
                 <h2 class="text-sm font-semibold text-slate-900 dark:text-white">{{ $treino['name'] }} <span class="font-normal text-slate-500 dark:text-slate-400">· {{ $treino['focus'] }}</span></h2>
+                {{-- Calculado das linhas de agora: trocar ou remover um exercício muda o que o treino trabalha. --}}
+                <x-gym.trains :exercicios="array_map(fn ($e) => [$e['name'], \App\Enums\GymMuscleGroup::from($e['group_value'])], $treino['exercises'])" />
 
                 @if ($treino['exercises'] === [])
                     <p class="mt-3 text-xs text-slate-400">Sem exercícios neste dia.</p>

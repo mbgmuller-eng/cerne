@@ -4,6 +4,7 @@ namespace App\Services\Activities;
 
 use App\Enums\ActivityRecordStatus;
 use App\Enums\ActivityType;
+use App\Enums\GymBodyPart;
 use App\Enums\GymEquipmentAccess;
 use App\Enums\GymLevel;
 use App\Models\ActivityCommitment;
@@ -68,7 +69,7 @@ class ActivityService
     /**
      * As respostas sobre como a pessoa quer a semana e a academia. Só muda o que veio.
      *
-     * @param  array{plan_goal?: ?string, day_minutes?: array<int|string, int|string>, gym_split?: list<string>, abs_every_workout?: bool, cardio_in_workout?: bool, gym_level?: ?string, equipment?: ?string, avoided_exercises?: list<string>, aerobic_types?: list<string>}  $d
+     * @param  array{plan_goal?: ?string, day_minutes?: array<int|string, int|string>, gym_split?: list<string>, gym_parts?: list<list<string>>, abs_every_workout?: bool, cardio_in_workout?: bool, gym_level?: ?string, equipment?: ?string, avoided_exercises?: list<string>, aerobic_types?: list<string>}  $d
      */
     public function savePreferences(array $d): ActivityProfile
     {
@@ -92,6 +93,10 @@ class ActivityService
 
         if (array_key_exists('gym_split', $d)) {
             $dados['gym_split'] = array_slice(array_values(array_filter($d['gym_split'], fn ($f) => is_string($f) && isset(GymWorkoutGenerator::SPLIT_CHOICES[$f]))), 0, 6);
+        }
+
+        if (array_key_exists('gym_parts', $d)) {
+            $dados['gym_parts'] = array_slice(array_values(array_map(fn ($p) => GymBodyPart::clean((array) $p), (array) $d['gym_parts'])), 0, 6);
         }
 
         foreach (['abs_every_workout', 'cardio_in_workout'] as $campo) {

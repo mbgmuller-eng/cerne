@@ -406,7 +406,7 @@ return [
             'steps' => [
                 'Responda antes às perguntas de prontidão. Sem liberação médica, o plano fica leve.',
                 'Em “O que quero fazer”, guarde o que quer voltar, começar ou deixar para o futuro, e quando começar.',
-                'Informe os dias e o tempo da academia e a divisão dos treinos. Dá para ver um treino novo antes de salvar.',
+                'Informe os dias e o tempo da academia, o foco e as partes do corpo de cada treino. Veja o treino antes de salvar.',
                 'Escolha o objetivo e os aeróbicos e confira a semana proposta. Cada bloco abre com o detalhe.',
                 'Aplique. Os minutos só aumentam depois de uma semana cumprida, e dá para desfazer.',
             ],

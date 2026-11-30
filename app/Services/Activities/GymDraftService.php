@@ -28,13 +28,15 @@ class GymDraftService
     ) {}
 
     /**
-     * A divisão na ordem dos dias: o treino de pernas vai para um dia que não seja véspera de esporte, quando houver.
+     * Em que ordem os treinos escolhidos caem nos dias: o treino de pernas vai para um dia que não seja véspera de esporte, quando houver.
+     * Devolve posições, para o foco e as partes do corpo de cada treino andarem juntos.
      *
-     * @return list<string>
+     * @param  list<string>  $divisao
+     * @return list<int>
      */
-    public function orderedSplit(): array
+    private function order(array $divisao): array
     {
-        $divisao = array_values((array) $this->activities->profile()->gym_split);
+        $ordem = array_keys($divisao);
         $dias = array_values(array_map('intval', (array) $this->activities->profile()->gym_days));
         $esportes = array_keys($this->planner->sportDays());
         sort($dias);
@@ -42,34 +44,40 @@ class GymDraftService
         $pernas = collect($divisao)->search(fn (string $f) => in_array($f, ['lower', 'legs'], true));
 
         if ($pernas === false || $esportes === [] || count($dias) === 0) {
-            return $divisao;
+            return $ordem;
         }
 
         $boa = fn (int $posicao) => isset($dias[$posicao]) && ! in_array($dias[$posicao] + 1, $esportes, true);
 
         if ($boa($pernas)) {
-            return $divisao;
+            return $ordem;
         }
 
         foreach (array_keys($divisao) as $posicao) {
             if ($boa($posicao)) {
-                [$divisao[$pernas], $divisao[$posicao]] = [$divisao[$posicao], $divisao[$pernas]];
+                [$ordem[$pernas], $ordem[$posicao]] = [$ordem[$posicao], $ordem[$pernas]];
                 break;
             }
         }
 
-        return $divisao;
+        return $ordem;
     }
 
     /** @return array<string, mixed> o rascunho do treino automático, pronto para ser salvo como fase nova */
     public function draft(int $variacao = 0): array
     {
         $perfil = $this->activities->profile();
-        $divisao = $this->orderedSplit();
+        $escolhida = array_values((array) $perfil->gym_split);
 
-        if ($divisao === []) {
+        if ($escolhida === []) {
             throw new DomainException('Escolha antes o foco de cada treino.');
         }
+
+        $ordem = $this->order($escolhida);
+        $divisao = array_map(fn (int $i) => $escolhida[$i], $ordem);
+        // Sem partes guardadas (ou de uma divisão antiga), o gerador parte do que cada foco costuma trabalhar.
+        $guardadas = array_values((array) $perfil->gym_parts);
+        $partes = count($guardadas) === count($escolhida) ? array_map(fn (int $i) => (array) $guardadas[$i], $ordem) : [];
 
         $dias = array_values(array_map('intval', (array) $perfil->gym_days));
         sort($dias);
@@ -98,6 +106,7 @@ class GymDraftService
             workoutMinutes: $minutos,
             absEvery: (bool) $perfil->abs_every_workout,
             cardio: (bool) $perfil->cardio_in_workout,
+            parts: $partes,
         ));
         $rascunho['name'] = 'Treino da minha semana ('.count($divisao).' treinos)';
 

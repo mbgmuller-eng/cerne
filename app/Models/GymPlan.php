@@ -20,7 +20,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 #[Fillable([
     'profile_id', 'member_id', 'name', 'goal', 'level', 'days_per_week', 'session_minutes', 'equipment_access', 'restrictions',
-    'sport', 'sport_days', 'season', 'is_active', 'started_on', 'ended_on', 'notes',
+    'sport', 'sport_days', 'season', 'workout_layout', 'is_active', 'started_on', 'ended_on', 'notes',
 ])]
 class GymPlan extends Model
 {
@@ -41,6 +41,8 @@ class GymPlan extends Model
             'days_per_week' => 'integer',
             'session_minutes' => 'integer',
             'restrictions' => 'array',
+            // O foco e as partes do corpo de cada treino pedidos ao treino automático: ['split' => [...], 'parts' => [[...]]].
+            'workout_layout' => 'array',
         ];
     }
 
