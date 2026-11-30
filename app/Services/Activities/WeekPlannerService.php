@@ -142,56 +142,60 @@ class WeekPlannerService
     }
 
     /**
-     * Onde entram a musculação e o aeróbico entre os dias disponíveis. Os treinos de pernas fogem da véspera do esporte, e sempre sobra ao menos
-     * um dia sem nada.
+     * Onde entram a musculação e o aeróbico.
+     *
+     * Os dias da academia que a pessoa marcou no perfil VALEM como estão: o Cerne não troca, não tira o que cai em dia de esporte nem limita a
+     * quantidade (no pior caso, avisa da perna na véspera). Só quem não marcou nenhum recebe uma sugestão, com os treinos de pernas fugindo da
+     * véspera do esporte. O aeróbico fica nos dias disponíveis que sobram, deixando um dia sem nada quando a escolha da pessoa permite.
      *
      * @param  list<int>  $disponiveis  0 (segunda) a 6 (domingo)
-     * @return array{strength: list<int>, aerobic: list<int>, leg_eve: int}
+     * @return array{strength: list<int>, aerobic: list<int>, leg_eve: int, from_profile: bool}
      */
     public function layout(array $disponiveis, bool $leve = false): array
     {
         $esportes = array_keys($this->sportDays());
+        $corrida = array_keys($this->runningDays());
         $livres = array_values(array_diff(array_unique(array_map('intval', $disponiveis)), $esportes));
         sort($livres);
 
-        $corrida = array_keys($this->runningDays());
+        $preferidos = array_values(array_unique(array_map('intval', (array) $this->activities->profile()->gym_days)));
+        sort($preferidos);
 
-        // Deixa um dia de descanso na semana.
-        $maximoDeDias = max(0, 6 - count(array_unique([...$esportes, ...$corrida])));
         $fase = $this->plans->activePlan();
         $treinos = $fase !== null ? GymWorkout::query()->where('plan_id', $fase->id)->with('workoutExercises.exercise')->orderBy('position')->get() : collect();
-        $quantos = $treinos->isEmpty() ? 0 : max(PlanRules::STRENGTH_DAYS_MIN, min(PlanRules::STRENGTH_DAYS_MAX, $treinos->count()));
-        $quantos = min($quantos, count($livres), $maximoDeDias);
-
-        $melhor = [];
-        $custo = null;
-        $vesperas = 0;
         $primeiro = $fase !== null && $treinos->isNotEmpty() ? max(0, (int) $treinos->values()->search(fn (GymWorkout $t) => $t->id === $this->plans->nextWorkout($fase)?->id)) : 0;
+        $vesperasDe = fn (array $dias): int => count(array_filter(
+            array_keys($dias),
+            fn (int $i) => $this->isLegWorkout($treinos[($primeiro + $i) % max(1, $treinos->count())] ?? null) && in_array($dias[$i] + 1, $esportes, true),
+        ));
 
-        foreach (self::combinations($livres, $quantos) as $combinacao) {
-            $v = 0;
+        if ($preferidos !== []) {
+            $melhor = $preferidos;
+            $vagas = max(0, 6 - count(array_unique([...$esportes, ...$corrida, ...$melhor])));
+        } else {
+            // Deixa um dia de descanso na semana.
+            $maximoDeDias = max(0, 6 - count(array_unique([...$esportes, ...$corrida])));
+            $quantos = $treinos->isEmpty() ? 0 : max(PlanRules::STRENGTH_DAYS_MIN, min(PlanRules::STRENGTH_DAYS_MAX, $treinos->count()));
+            $quantos = min($quantos, count($livres), $maximoDeDias);
+            $melhor = [];
+            $custo = null;
 
-            foreach ($combinacao as $i => $dia) {
-                if ($this->isLegWorkout($treinos[($primeiro + $i) % max(1, $treinos->count())] ?? null) && in_array($dia + 1, $esportes, true)) {
-                    $v++;
+            foreach (self::combinations($livres, $quantos) as $combinacao) {
+                $colados = count(array_filter($combinacao, fn (int $d) => in_array($d + 1, $combinacao, true)));
+                $c = $vesperasDe($combinacao) * 10 + $colados * 2;
+
+                if ($custo === null || $c < $custo) {
+                    [$melhor, $custo] = [$combinacao, $c];
                 }
             }
 
-            $colados = count(array_filter($combinacao, fn (int $d) => in_array($d + 1, $combinacao, true)));
-            $c = $v * 10 + $colados * 2;
-
-            if ($custo === null || $c < $custo) {
-                [$melhor, $custo, $vesperas] = [$combinacao, $c, $v];
-            }
+            $vagas = max(0, $maximoDeDias - count($melhor));
         }
 
-        $aerobico = array_values(array_diff($livres, $melhor, $corrida));
-
         // No plano leve bastam dois dias de aeróbico.
-        $limite = $leve ? min(2, max(0, $maximoDeDias - count($melhor))) : max(0, $maximoDeDias - count($melhor));
-        $aerobico = array_slice($aerobico, 0, $limite);
+        $aerobico = array_slice(array_values(array_diff($livres, $melhor, $corrida)), 0, $leve ? min(2, $vagas) : $vagas);
 
-        return ['strength' => $melhor, 'aerobic' => $aerobico, 'leg_eve' => $vesperas];
+        return ['strength' => $melhor, 'aerobic' => $aerobico, 'leg_eve' => $vesperasDe($melhor), 'from_profile' => $preferidos !== []];
     }
 
     /**

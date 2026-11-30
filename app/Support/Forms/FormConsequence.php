@@ -754,7 +754,9 @@ final class FormConsequence
         $primeira = $proposta['progression'][0]['minutes'];
 
         return array_values(array_filter([
-            $proposta['layout']['strength'] !== [] ? 'Musculação em: '.$dias($proposta['layout']['strength']).'. Esses passam a ser os dias da academia no seu perfil.' : null,
+            $proposta['layout']['strength'] === [] ? null : 'Musculação em: '.$dias($proposta['layout']['strength']).($proposta['layout']['from_profile']
+                ? ', os dias da academia do seu perfil.'
+                : '. Como o seu perfil não tem dias marcados, esses passam a ser os dias da academia.'),
             $proposta['layout']['aerobic'] !== [] ? 'Dias de aeróbico: '.$dias($proposta['layout']['aerobic']).'.' : null,
             'Primeira semana com '.$primeira.' minutos de aeróbico, contando o esporte ('.$proposta['baseline']['sport'].' min).',
             $proposta['light'] ? 'Plano leve: os minutos não aumentam.' : 'Os minutos só aumentam depois de uma semana com ao menos '.PlanRules::ADHERENCE_PERCENT.'% do aeróbico feito.',

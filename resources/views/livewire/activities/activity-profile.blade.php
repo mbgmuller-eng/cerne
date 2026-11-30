@@ -37,7 +37,7 @@
                             <label class="flex items-center gap-1.5 text-sm text-slate-700 dark:text-slate-300"><input type="checkbox" wire:model.live="gymDays" value="{{ $d }}" class="h-4 w-4 rounded border-slate-300"> {{ $nomeDoDia }}</label>
                         @endforeach
                     </div>
-                    <p class="mt-1 text-xs text-slate-400">São preferências. Na semana você muda o treino de dia quando quiser.</p>
+                    <p class="mt-1 text-xs text-slate-400">A semana e o plano usam estes dias para a academia. Em uma semana específica, você muda o treino de dia quando quiser.</p>
                 </fieldset>
 
                 <div class="max-w-xs">

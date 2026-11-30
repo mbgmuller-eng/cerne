@@ -68,7 +68,7 @@ final class RuleBook
             ['Quem já passa do teto', 'não aumenta'],
             ['Aumento', 'até '.PlanRules::MAX_WEEKLY_INCREASE.' min por semana, e só depois de uma semana com ao menos '.PlanRules::ADHERENCE_PERCENT.'% do planejado'],
             ['Semana leve', 'a cada '.PlanRules::DELOAD_EVERY.' semanas, com '.PlanRules::DELOAD_PERCENT.'% a menos'],
-            ['Musculação', PlanRules::STRENGTH_DAYS_MIN.' a '.PlanRules::STRENGTH_DAYS_MAX.' dias, evitando pernas na véspera de um esporte'],
+            ['Musculação', 'os dias da academia marcados no perfil; sem dias marcados, '.PlanRules::STRENGTH_DAYS_MIN.' a '.PlanRules::STRENGTH_DAYS_MAX.' dias, evitando pernas na véspera de um esporte'],
             ['Aeróbico no fim da musculação', 'até '.PlanRules::FINISHER_MINUTES.' min'],
             ['Cada sessão de aeróbico', 'até '.PlanRules::SESSION_MAX.' min, esforço '.PlanRules::AEROBIC_EFFORT.' em 10'],
             ['Impacto', 'com limitação que pede evitar impacto, o plano só usa caminhada, bicicleta, natação e elíptico; corrida fica no programa próprio'],

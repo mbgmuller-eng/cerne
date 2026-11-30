@@ -387,6 +387,51 @@ class HealthRecordPlannerTest extends TestCase
         $this->assertSame($proposta['progression'][0]['minutes'], $proposta['baseline']['sport'] + array_sum(array_column($proposta['week'], 'minutes')) + $proposta['missing_minutes']);
     }
 
+    public function test_os_dias_da_academia_do_perfil_valem_mesmo_com_esporte_no_dia_e_com_cinco_dias(): void
+    {
+        $this->rotinaDaAna();
+        $this->prontidao();
+        $atividades = app(ActivityService::class);
+        // Tênis também na quarta, que é dia de academia no perfil: o dia continua sendo de academia.
+        $atividades->saveCommitment(['activity' => 'tennis', 'weekday' => 2, 'minutes' => 60, 'effort' => 6]);
+        $planejador = app(WeekPlannerService::class);
+
+        $proposta = $planejador->proposal('health', [0, 1, 2, 3, 4, 5], ['walking'], false);
+        $this->assertSame([0, 2, 4], $proposta['layout']['strength']);
+        $this->assertTrue($proposta['layout']['from_profile']);
+        $this->assertNotContains(2, $proposta['layout']['aerobic']);
+
+        // Desmarcar os dias "disponíveis" não tira a academia do lugar.
+        $this->assertSame([0, 2, 4], $planejador->proposal('health', [5], ['walking'], false)['layout']['strength']);
+
+        // Cinco dias no perfil são cinco dias de academia, mesmo com três treinos na fase.
+        $atividades->saveProfile([], [0, 1, 3, 4, 5], 90, true);
+        $cinco = $planejador->proposal('weight_loss', [0, 1, 2, 3, 4, 5, 6], ['walking'], false);
+        $this->assertSame([0, 1, 3, 4, 5], $cinco['layout']['strength']);
+
+        // Aplicar nunca reescreve os dias que a pessoa escolheu.
+        app(ProgramUpdateService::class)->apply('weight_loss', [], ['walking']);
+        $this->assertSame([0, 1, 3, 4, 5], $atividades->profile()->gym_days);
+        $this->assertSame([0, 1, 3, 4, 5], $planejador->active()->strength_days);
+
+        Livewire::test(ActivityPlanPage::class)->call('edit')->assertSee('os dias da academia do seu perfil');
+    }
+
+    public function test_sem_dias_no_perfil_o_cerne_sugere_e_aplicar_passa_a_guardar(): void
+    {
+        $this->rotinaDaAna();
+        $this->prontidao();
+        $atividades = app(ActivityService::class);
+        $atividades->saveProfile([], [], 60, true);
+
+        $proposta = app(WeekPlannerService::class)->proposal('health', [0, 1, 2, 3, 4, 5], ['walking'], false);
+        $this->assertFalse($proposta['layout']['from_profile']);
+        $this->assertCount(3, $proposta['layout']['strength']);
+
+        app(ProgramUpdateService::class)->apply('health', [0, 1, 2, 3, 4, 5], ['walking']);
+        $this->assertSame($proposta['layout']['strength'], $atividades->profile()->gym_days);
+    }
+
     public function test_aplicar_mantem_os_exercicios_muda_as_series_e_desfazer_volta_tudo(): void
     {
         $this->rotinaDaAna();

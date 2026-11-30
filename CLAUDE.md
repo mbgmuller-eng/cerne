@@ -717,7 +717,9 @@ Decisões do dono em 2026-11-26. Regras:
   sem "montar assim mesmo" (essa escolha continua valendo só para o aviso de limitação). Vence em 12 meses ou quando um problema com "pede cuidado" muda. O Cerne não confere a liberação.
 - **Parte do que foi FEITO** (média das 4 semanas encerradas no diário; sem diário, o perfil). Alvo e progressão em `PlanRules` (OMS 150 a 300; +15 min por semana; a cada 4ª, 20% a menos;
   teto 300; quem já passa não aumenta). **A progressão anda pelo que foi feito** (semana com 80% ou mais), nunca pelo calendário. Os minutos de cada semana são calculados, não gravados.
-- Dia de esporte e dia do programa de corrida não recebem aeróbico e os minutos deles contam; sobra ao menos um dia livre; pernas fogem da véspera do esporte. Corrida não é tipo do plano.
+- **Os dias da academia do perfil (`activity_profiles.gym_days`) valem como estão** (`layout()['from_profile']`): o plano não troca, não tira o dia que coincide com esporte nem limita a
+  quantidade, e aplicar não os reescreve (já aconteceu: o planejador escolhia outros dias e gravava por cima). Só quem não marcou nenhum recebe sugestão (2 a 3 dias, pernas fora da véspera do esporte).
+- Dia de esporte e dia do programa de corrida não recebem aeróbico e os minutos deles contam; quando os dias permitem, sobra ao menos um livre. Corrida não é tipo do plano.
 - **O previsto "p:{plano}:{semana}:{dia}" não é gravado** (mesma regra da semana): vira registro no "Fiz".
 - **Atualizar mantém os exercícios e o histórico.** Aplica só o aprovado: dias da academia, séries/repetições/descanso do objetivo perder peso (pela MESMA regra do treino automático,
   nunca no que o profissional indicou) e pausas por limitação (`PlanReviewService`, ação `skip` para o que não foi marcado). Tudo vira `gym_plan_adjustments` com `activity_plan_id`

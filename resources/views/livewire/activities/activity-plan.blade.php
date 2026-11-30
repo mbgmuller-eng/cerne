@@ -96,18 +96,26 @@
                     @endif
                 </div>
 
+                @if ($proposta['layout']['from_profile'])
+                    <div class="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700 dark:bg-white/5 dark:text-slate-200" data-dias-da-academia>
+                        <p>Academia: <strong>{{ $listaDeDias($proposta['layout']['strength']) }}</strong>, os dias marcados no seu perfil.</p>
+                        <a href="{{ route('health.activities.profile') }}" wire:navigate class="text-xs font-medium text-saude-800 underline dark:text-saude-200">Mudar os dias da academia</a>
+                    </div>
+                @endif
+
                 <fieldset>
-                    <legend class="{{ $campo }}">Dias em que você pode se exercitar</legend>
+                    <legend class="{{ $campo }}">{{ $proposta['layout']['from_profile'] ? 'Outros dias para o aeróbico' : 'Dias em que você pode se exercitar' }}</legend>
                     <div class="mt-1.5 flex flex-wrap gap-3">
                         @foreach ($nomesDosDias as $d => $nome)
-                            <label class="flex items-center gap-1.5 text-sm text-slate-700 dark:text-slate-300">
+                            @continue($proposta['layout']['from_profile'] && in_array($d, $proposta['layout']['strength'], true))
+                            <label class="flex items-center gap-1.5 text-sm text-slate-700 dark:text-slate-300" wire:key="disponivel-{{ $d }}">
                                 <input type="checkbox" wire:model.live="days" value="{{ $d }}" class="h-4 w-4 rounded border-slate-300"> {{ $nome }}
                                 @if (isset($proposta['sport_days'][$d])) <span class="text-xs text-slate-400">(esporte)</span> @endif
                                 @if (isset($proposta['running_days'][$d])) <span class="text-xs text-slate-400">(corrida)</span> @endif
                             </label>
                         @endforeach
                     </div>
-                    <p class="mt-1 text-xs text-slate-400">O plano deixa ao menos um dia livre. Dia de esporte já conta como aeróbico.</p>
+                    <p class="mt-1 text-xs text-slate-400">Dia de esporte já conta como aeróbico. Quando os seus dias permitem, o plano deixa um dia livre.</p>
                 </fieldset>
 
                 <fieldset>

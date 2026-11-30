@@ -86,10 +86,11 @@ class ActivityPlanPage extends Component
     {
         $this->validate([
             'goal' => ['required', 'in:'.implode(',', array_keys(WeekPlannerService::GOALS))],
-            'days' => ['required', 'array'],
+            // Os dias da academia vêm do perfil: pode não sobrar dia para marcar aqui.
+            'days' => ['array'],
             'days.*' => ['integer', 'between:0,6'],
             'types' => ['required', 'array'],
-        ], ['days.required' => 'Marque os dias em que você pode se exercitar.', 'types.required' => 'Escolha ao menos um tipo de aeróbico.'], ['goal' => 'objetivo']);
+        ], ['types.required' => 'Escolha ao menos um tipo de aeróbico.'], ['goal' => 'objetivo']);
 
         try {
             $update->apply($this->goal, array_map('intval', $this->days), $this->types, $this->adjust, $this->pauses);
