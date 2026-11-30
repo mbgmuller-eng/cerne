@@ -29,7 +29,16 @@ class GymWorkoutGenerator
     public const WARM_UP = 'Faça 1 a 2 séries de aquecimento com carga leve antes das séries de trabalho.';
 
     /** Quantos exercícios cabem em cada treino, pelo tempo. */
-    private const EXERCISES_BY_MINUTES = [30 => 4, 45 => 6, 60 => 7, 90 => 9];
+    private const EXERCISES_BY_MINUTES = [30 => 4, 45 => 6, 60 => 7, 75 => 8, 90 => 9];
+
+    /** O foco que a pessoa pode escolher para cada treino quando quer a própria divisão. */
+    public const SPLIT_CHOICES = [
+        'upper' => 'Membros superiores', 'lower' => 'Membros inferiores', 'full' => 'Corpo inteiro',
+        'push' => 'Empurrar (peito, ombros e tríceps)', 'pull' => 'Puxar (costas e bíceps)', 'legs' => 'Pernas e glúteos',
+    ];
+
+    /** Quantos espaços de abdômen cada treino leva quando a pessoa pede abdômen em todos. */
+    public const ABS_PER_WORKOUT = 2;
 
     /** @var array<string, list<array{0: string, 1: string}>> espaços de cada tipo de treino: [grupo, tipo] */
     private const SLOTS = [
@@ -71,8 +80,10 @@ class GymWorkoutGenerator
         $pool = $this->pool($in, soAutomaticos: true);
         $cardio = $this->cardioPool($in);
         [$dias, $notasDoEsporte] = $this->daysAndNotes($in);
-        $estrutura = self::SPLITS[$dias];
-        $quantos = $this->exerciseCount($in);
+        $estrutura = $in->split !== [] ? $this->structureFor($in->split) : self::SPLITS[$dias];
+        // Com a divisão escolhida pela pessoa, é ela que diz quantos treinos há.
+        $dias = $in->split !== [] ? count($estrutura) : $dias;
+        $quantos = $this->exerciseCount($in, $in->minutes);
         $usadosNoPlano = [];
         $avisos = [];
         $treinos = [];
@@ -80,8 +91,9 @@ class GymWorkoutGenerator
         foreach ($estrutura as $i => $tipo) {
             $linhas = [];
             $usadosNoTreino = [];
+            $doTreino = $this->exerciseCount($in, $in->workoutMinutes[$i] ?? $in->minutes);
 
-            foreach ($this->slotsFor($tipo, $quantos, $in, $i) as [$grupo, $especie]) {
+            foreach ($this->slotsWithAbs($this->slotsFor($tipo, $doTreino, $in, $i), $doTreino, $in) as [$grupo, $especie]) {
                 $escolhido = $this->pick($pool, $grupo, $especie, $usadosNoTreino, $usadosNoPlano, $in->variant, $in->avoid, $in->keep);
 
                 if ($escolhido === null) {
@@ -322,6 +334,11 @@ class GymWorkoutGenerator
 
     private function wantsCardio(GymGeneratorInput $in, int $indice, int $total): bool
     {
+        // A pessoa disse se quer aeróbico dentro do treino: a escolha dela vale mais que a regra do objetivo.
+        if ($in->cardio !== null) {
+            return $in->cardio;
+        }
+
         // Corrida, ciclismo e natação já são o condicionamento: somar cardio na academia é cansar a mais.
         // Em competição o esporte também já cobre o condicionamento.
         if (($in->sport?->isEndurance() && $in->sportDays >= 2) || ($in->sport !== null && $in->season === GymSeason::InSeason)) {
@@ -335,11 +352,47 @@ class GymWorkoutGenerator
         };
     }
 
-    private function exerciseCount(GymGeneratorInput $in): int
+    private function exerciseCount(GymGeneratorInput $in, int $minutos): int
     {
-        $base = self::EXERCISES_BY_MINUTES[$in->minutes] ?? 6;
+        $base = self::EXERCISES_BY_MINUTES[$minutos] ?? match (true) {
+            $minutos < 45 => 4,
+            $minutos < 60 => 6,
+            $minutos < 75 => 7,
+            $minutos < 90 => 8,
+            default => 9,
+        };
 
         return $in->level === GymLevel::Beginner ? max(3, $base - 1) : $base;
+    }
+
+    /**
+     * Os treinos na ordem da divisão escolhida. "Corpo inteiro" repetido alterna as três versões, para os dias não ficarem iguais.
+     *
+     * @param  list<string>  $focos
+     * @return list<string>
+     */
+    private function structureFor(array $focos): array
+    {
+        $inteiro = 0;
+
+        return array_map(fn (string $f) => $f === 'full' ? ['full_a', 'full_b', 'full_c'][$inteiro++ % 3] : $f, array_slice($focos, 0, 6));
+    }
+
+    /**
+     * Abdômen em todos os treinos: os espaços de core vão para o fim, sempre na mesma quantidade, tomando o lugar dos últimos do dia.
+     *
+     * @param  list<array{0: string, 1: string}>  $espacos
+     * @return list<array{0: string, 1: string}>
+     */
+    private function slotsWithAbs(array $espacos, int $quantos, GymGeneratorInput $in): array
+    {
+        if (! $in->absEvery) {
+            return $espacos;
+        }
+
+        $semCore = array_values(array_filter($espacos, fn (array $e) => $e[0] !== 'core'));
+
+        return [...array_slice($semCore, 0, max(2, $quantos - self::ABS_PER_WORKOUT)), ...array_fill(0, self::ABS_PER_WORKOUT, ['core', 'any'])];
     }
 
     // --- Esporte -----------------------------------------------------------------------------------------------------

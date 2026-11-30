@@ -13,9 +13,12 @@
     @foreach ($limitacoes as $l)
         <div class="rounded-xl border p-3 {{ $l->isActive() ? 'border-amber-300 dark:border-amber-500/40' : 'border-slate-200 dark:border-white/10' }}" wire:key="limitacao-{{ $l->id }}">
             <div class="flex flex-wrap items-center justify-between gap-2">
-                <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ $l->regionLabel() }} <x-registered-by :model="$l" /></p>
+                <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ $l->placeLabel() }} <x-registered-by :model="$l" /></p>
                 <span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 dark:bg-white/10 dark:text-slate-200">{{ $l->status->label() }}</span>
             </div>
+            @if ($l->relation || $l->care === \App\Enums\LimitationCare::Watch)
+                <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ collect([$l->relation === 'felt' ? 'Onde dói' : ($l->relation === 'suspected' ? 'Sendo investigado' : null), $l->care === \App\Enums\LimitationCare::Watch ? 'nas atividades: só observar' : null])->filter()->implode(' · ') }}</p>
+            @endif
             @if ($l->avoidLoads() !== []) <p class="mt-1 text-sm text-slate-700 dark:text-slate-300">Evitar: {{ implode(', ', array_map(fn ($c) => mb_strtolower($c->label()), $l->avoidLoads())) }}.</p> @endif
             @if ($l->guidance) <p class="mt-1 whitespace-pre-line text-sm text-slate-600 dark:text-slate-300">{{ $l->guidance }}</p> @endif
             @if ($l->professional || $l->informed_on) <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ $l->professional }}@if ($l->professional && $l->informed_on) · @endif{{ $l->informed_on?->format('d/m/Y') }}</p> @endif
@@ -30,6 +33,13 @@
             <div class="grid gap-3 sm:grid-cols-2">
                 <div><label class="{{ $campo }}">Região</label><select wire:model.live="region" class="select mt-1.5 w-full">@foreach ($regioes as $v => $r)<option value="{{ $v }}">{{ $r }}</option>@endforeach</select></div>
                 <div><label class="{{ $campo }}">Situação</label><select wire:model="status" class="select mt-1.5 w-full">@foreach ($situacoes as $v => $r)<option value="{{ $v }}">{{ $r }}</option>@endforeach</select></div>
+                <div><label class="{{ $campo }}">Lado (opcional)</label><select wire:model="side" class="select mt-1.5 w-full"><option value="">Não informar</option>@foreach ($lados as $v => $r)<option value="{{ $v }}">{{ $r }}</option>@endforeach</select></div>
+                <div><label class="{{ $campo }}">Esta região</label><select wire:model="relation" class="select mt-1.5 w-full"><option value="">Não informar</option><option value="felt">É onde dói</option><option value="suspected">Está sendo investigada</option></select></div>
+            </div>
+            <div>
+                <label class="{{ $campo }}">Nas atividades</label>
+                <select wire:model="care" class="select mt-1.5 w-full">@foreach ($cuidados as $v => $r)<option value="{{ $v }}">{{ $r }}</option>@endforeach</select>
+                <p class="mt-1 text-xs text-slate-400">"Sinto, sem avaliação" serve para o que você ainda não levou a um profissional. Se a dor voltar com frequência, procure um.</p>
             </div>
             <fieldset>
                 <legend class="{{ $campo }}">O que evitar</legend>

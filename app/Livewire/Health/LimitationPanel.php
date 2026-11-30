@@ -3,6 +3,8 @@
 namespace App\Livewire\Health;
 
 use App\Enums\BodyRegion;
+use App\Enums\BodySide;
+use App\Enums\LimitationCare;
 use App\Enums\LimitationStatus;
 use App\Enums\MovementLoad;
 use App\Enums\ProfileType;
@@ -57,6 +59,12 @@ class LimitationPanel extends Component
 
     public string $origin = HealthOrigins::PAST;
 
+    public string $side = '';
+
+    public string $relation = '';
+
+    public string $care = 'care';
+
     public function mount(?string $followupId = null, ?string $memberId = null, ?string $newFrom = null): void
     {
         $this->abortUnlessHealthParticipant();
@@ -79,7 +87,7 @@ class LimitationPanel extends Component
     public function create(): void
     {
         $this->resetErrorBag();
-        $this->reset('editingId', 'region', 'status', 'guidance', 'professional', 'sinceYear');
+        $this->reset('editingId', 'region', 'status', 'guidance', 'professional', 'sinceYear', 'side', 'relation', 'care');
         $this->avoid = $this->suggested($this->region);
         $this->informedOn = CarbonImmutable::today()->toDateString();
         $this->origin = $this->followupId !== '' ? 'followup:'.$this->followupId : HealthOrigins::PAST;
@@ -99,6 +107,9 @@ class LimitationPanel extends Component
         $this->professional = (string) $l->professional;
         $this->informedOn = $l->informed_on?->toDateString() ?? '';
         $this->sinceYear = (string) $l->since_year;
+        $this->side = $l->side?->value ?? '';
+        $this->relation = (string) $l->relation;
+        $this->care = $l->care->value;
         $this->origin = HealthOrigins::valueOf($l);
         $this->resetProfessional($l->professional_id, (string) $l->professional === '');
         $this->open = true;
@@ -139,7 +150,10 @@ class LimitationPanel extends Component
             'professional' => ['nullable', 'string', 'max:160'],
             'informedOn' => ['nullable', 'date', 'before_or_equal:today', 'after:1900-01-01'],
             'sinceYear' => ['nullable', 'integer', 'between:1900,'.now()->year],
-        ], attributes: ['region' => 'região', 'status' => 'situação', 'guidance' => 'orientação', 'professional' => 'profissional', 'informedOn' => 'data', 'sinceYear' => 'ano']);
+            'side' => ['nullable', Rule::in(['', ...BodySide::values()])],
+            'relation' => ['nullable', Rule::in(['', 'felt', 'suspected'])],
+            'care' => ['required', Rule::in(LimitationCare::values())],
+        ], attributes: ['region' => 'região', 'status' => 'situação', 'guidance' => 'orientação', 'professional' => 'profissional', 'informedOn' => 'data', 'sinceYear' => 'ano', 'side' => 'lado', 'care' => 'o que fazer nas atividades']);
 
         $pessoa = ProfileMember::query()->visibleHere()->findOrFail($this->memberId);
         $dados = [
@@ -147,6 +161,9 @@ class LimitationPanel extends Component
             'professional' => $this->professional, 'informed_on' => $this->informedOn,
             'since_year' => $this->sinceYear !== '' ? (int) $this->sinceYear : null,
             'professional_id' => $this->resolveProfessional($pessoa->id, $this->professional),
+            'side' => $this->side ?: null,
+            'relation' => $this->relation ?: null,
+            'care' => $this->care,
         ];
 
         // No acompanhamento a ligação é com ele; na ficha, a pessoa escolhe de onde veio.
@@ -197,6 +214,8 @@ class LimitationPanel extends Component
             'regioes' => BodyRegion::options(),
             'situacoes' => LimitationStatus::options(),
             'cargas' => MovementLoad::options(),
+            'lados' => BodySide::options(),
+            'cuidados' => LimitationCare::options(),
             'naFicha' => $this->followupId === '',
             'origens' => $this->open && $this->followupId === '' ? HealthOrigins::options($this->memberId) : [],
             'propria' => $propria,

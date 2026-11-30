@@ -2,6 +2,7 @@
 
 namespace App\Support\Rules;
 
+use App\Enums\ActivityType;
 use App\Enums\BodyRegion;
 use App\Enums\GymGoal;
 use App\Enums\GymLevel;
@@ -15,6 +16,7 @@ use App\Services\GymWorkoutGenerator;
 use App\Support\Activities\PlanRules;
 use App\Support\Activities\ReadinessQuestions;
 use App\Support\Activities\RunningLadder;
+use App\Support\Activities\SessionGuide;
 use App\Support\GymExerciseClassifier;
 use App\Support\Health\BodyMass;
 
@@ -63,16 +65,21 @@ final class RuleBook
 
         $regras[] = self::rule('week_plan', 'Plano da semana e progressão do aeróbico', 'Os minutos de esporte contam como aproximação, porque o jogo é intermitente.', ['Regra', 'Valor'], [
             ['Ponto de partida', 'média das 4 últimas semanas do diário (sem diário, o que a pessoa informou que costuma fazer)'],
-            ['Perder peso: alvo', 'o que já faz mais '.PlanRules::WEIGHT_LOSS_EXTRA.' min, entre '.PlanRules::WHO_MINIMUM.' e '.PlanRules::CEILING.' min por semana'],
+            ['Perder peso: alvo', 'o que já faz mais '.PlanRules::WEIGHT_LOSS_EXTRA.' min, entre '.PlanRules::WEIGHT_LOSS_TARGET.' e '.PlanRules::CEILING.' min por semana'],
             ['Saúde e condicionamento: alvo', 'ao menos '.PlanRules::WHO_MINIMUM.' min por semana'],
+            ['Quem parte de pouco ou nada', 'a primeira semana tem '.PlanRules::START_MINUTES.' min (quando há liberação para progredir)'],
             ['Quem já passa do teto', 'não aumenta'],
             ['Aumento', 'até '.PlanRules::MAX_WEEKLY_INCREASE.' min por semana, e só depois de uma semana com ao menos '.PlanRules::ADHERENCE_PERCENT.'% do planejado'],
             ['Semana leve', 'a cada '.PlanRules::DELOAD_EVERY.' semanas, com '.PlanRules::DELOAD_PERCENT.'% a menos'],
             ['Musculação', 'os dias da academia marcados no perfil; sem dias marcados, '.PlanRules::STRENGTH_DAYS_MIN.' a '.PlanRules::STRENGTH_DAYS_MAX.' dias, evitando pernas na véspera de um esporte'],
-            ['Aeróbico no fim da musculação', 'até '.PlanRules::FINISHER_MINUTES.' min'],
-            ['Cada sessão de aeróbico', 'até '.PlanRules::SESSION_MAX.' min, esforço '.PlanRules::AEROBIC_EFFORT.' em 10'],
+            ['Como o aeróbico é dividido', 'cada dia só de aeróbico recebe primeiro '.PlanRules::AEROBIC_DAY_SHARE.'% (até '.PlanRules::AEROBIC_DAY_MAX.' min); o resto vai para depois da musculação, no tempo que sobra do dia (sem treino montado, reservam-se '.PlanRules::STRENGTH_RESERVE.' min)'],
+            ['Tamanho de cada bloco', 'de '.PlanRules::MIN_BLOCK.' a '.PlanRules::SESSION_MAX.' min depois da musculação, esforço '.PlanRules::AEROBIC_EFFORT.' em 10'],
+            ['Atividades que a pessoa aceitou', 'entram sempre na semana e contam nos minutos; o aeróbico do plano só completa o que falta'],
             ['Impacto', 'com limitação que pede evitar impacto, o plano só usa caminhada, bicicleta, natação e elíptico; corrida fica no programa próprio'],
         ]);
+
+        $regras[] = self::rule('session_guides', 'Roteiro das sessões e dose de entrada', 'O formato de cada sessão. Estilo, técnica e o que a pessoa pode fazer são do profissional. Para quem está entrando ou voltando, a sessão começa na dose de entrada e aumenta '.SessionGuide::INTRO_STEP.' min por semana.', ['Atividade', 'Entrada e roteiro (exemplo de 30 min)'],
+            array_map(fn (ActivityType $t) => [$t->label(), 'entrada de '.(SessionGuide::INTRO[$t->value] ?? 30).' min. '.implode(' ', SessionGuide::steps($t, 30))], SessionGuide::guided()));
 
         $regras[] = self::rule('weight_loss_strength', 'Musculação no objetivo Emagrecer', 'O que o treino automático e a atualização do programa usam para quem tem nível intermediário.', ['Tipo', 'Séries, repetições e descanso'], [
             ['Composto (exemplo: supino reto)', self::prescription('Supino reto', GymMuscleGroup::Chest)],

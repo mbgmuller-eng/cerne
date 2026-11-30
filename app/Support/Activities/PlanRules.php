@@ -12,6 +12,24 @@ final class PlanRules
 
     public const CEILING = 300;
 
+    /** Com que volume começa a primeira semana de quem parte de pouco ou nada (e pode progredir). */
+    public const START_MINUTES = 80;
+
+    /** A meta de quem quer perder peso, quando o que já faz mais o acréscimo fica abaixo dela. */
+    public const WEIGHT_LOSS_TARGET = 200;
+
+    /** Nenhum bloco de aeróbico menor que isto: sessões de poucos minutos não servem para nada. */
+    public const MIN_BLOCK = 10;
+
+    /** Em um dia só de aeróbico, o máximo. */
+    public const AEROBIC_DAY_MAX = 70;
+
+    /** A parte da semana que cada dia só de aeróbico recebe primeiro. */
+    public const AEROBIC_DAY_SHARE = 35;
+
+    /** Sem treino montado, quanto do tempo do dia fica reservado para a musculação. */
+    public const STRENGTH_RESERVE = 45;
+
     /** No objetivo de perder peso, o plano mira o que a pessoa já faz mais isto (entre o mínimo e o teto). */
     public const WEIGHT_LOSS_EXTRA = 90;
 
@@ -34,8 +52,6 @@ final class PlanRules
     public const STRENGTH_DAYS_MIN = 2;
 
     public const STRENGTH_DAYS_MAX = 3;
-
-    public const FINISHER_MINUTES = 5;
 
     public const SESSION_MAX = 60;
 

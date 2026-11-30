@@ -4,10 +4,14 @@ namespace App\Services\Activities;
 
 use App\Enums\ActivityRecordStatus;
 use App\Enums\ActivityType;
+use App\Enums\GymEquipmentAccess;
+use App\Enums\GymLevel;
 use App\Models\ActivityCommitment;
 use App\Models\ActivityProfile;
 use App\Models\ActivityRecord;
 use App\Models\GymSession;
+use App\Services\GymWorkoutGenerator;
+use App\Support\Activities\SessionGuide;
 use App\Support\ProfileContext;
 use Carbon\CarbonImmutable;
 use DomainException;
@@ -59,6 +63,78 @@ class ActivityService
         $perfil->update($dados);
 
         return $perfil;
+    }
+
+    /**
+     * As respostas sobre como a pessoa quer a semana e a academia. Só muda o que veio.
+     *
+     * @param  array{plan_goal?: ?string, day_minutes?: array<int|string, int|string>, gym_split?: list<string>, abs_every_workout?: bool, cardio_in_workout?: bool, gym_level?: ?string, equipment?: ?string, avoided_exercises?: list<string>, aerobic_types?: list<string>}  $d
+     */
+    public function savePreferences(array $d): ActivityProfile
+    {
+        $dados = [];
+
+        if (array_key_exists('plan_goal', $d)) {
+            $dados['plan_goal'] = isset(WeekPlannerService::GOALS[$d['plan_goal']]) ? $d['plan_goal'] : null;
+        }
+
+        if (array_key_exists('day_minutes', $d)) {
+            $minutos = [];
+
+            foreach ($d['day_minutes'] as $dia => $m) {
+                if ((int) $dia >= 0 && (int) $dia <= 6 && (int) $m > 0) {
+                    $minutos[(int) $dia] = max(15, min(240, (int) $m));
+                }
+            }
+
+            $dados['day_minutes'] = $minutos;
+        }
+
+        if (array_key_exists('gym_split', $d)) {
+            $dados['gym_split'] = array_slice(array_values(array_filter($d['gym_split'], fn ($f) => is_string($f) && isset(GymWorkoutGenerator::SPLIT_CHOICES[$f]))), 0, 6);
+        }
+
+        foreach (['abs_every_workout', 'cardio_in_workout'] as $campo) {
+            if (array_key_exists($campo, $d)) {
+                $dados[$campo] = (bool) $d[$campo];
+            }
+        }
+
+        if (array_key_exists('gym_level', $d)) {
+            $dados['gym_level'] = GymLevel::tryFrom((string) $d['gym_level'])?->value;
+        }
+
+        if (array_key_exists('equipment', $d)) {
+            $dados['equipment'] = GymEquipmentAccess::tryFrom((string) $d['equipment'])?->value;
+        }
+
+        if (array_key_exists('avoided_exercises', $d)) {
+            $dados['avoided_exercises'] = collect($d['avoided_exercises'])->map(fn ($n) => mb_substr(trim((string) $n), 0, 120))->filter()->unique()->values()->take(30)->all();
+        }
+
+        if (array_key_exists('aerobic_types', $d)) {
+            $permitidos = array_map(fn (ActivityType $t) => $t->value, SessionGuide::guided());
+            $dados['aerobic_types'] = array_values(array_intersect($d['aerobic_types'], $permitidos));
+        }
+
+        $perfil = ActivityProfile::query()->first();
+
+        if ($perfil === null) {
+            $padrao = $this->profile();
+            $perfil = $this->saveProfile((array) $padrao->goals, (array) $padrao->gym_days, (int) $padrao->session_minutes, (bool) $padrao->consider_limitations);
+        }
+
+        $perfil->update($dados);
+
+        return $perfil;
+    }
+
+    /** Quanto tempo a pessoa tem na academia em um dia: o informado para ele, ou o tempo por treino do perfil. */
+    public function minutesFor(int $diaDaSemana): int
+    {
+        $perfil = $this->profile();
+
+        return (int) (((array) $perfil->day_minutes)[$diaDaSemana] ?? $perfil->session_minutes ?: 60);
     }
 
     /** @return Collection<int, ActivityCommitment> os fixos primeiro, na ordem da semana */

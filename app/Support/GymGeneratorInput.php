@@ -23,7 +23,11 @@ final readonly class GymGeneratorInput
      * @param  int  $sportDays  quantas vezes por semana a pessoa pratica o esporte
      * @param  list<GymRestriction>  $limitationRestrictions  regiões vindas das limitações salvas na Saúde (não são gravadas na fase: liberada a limitação, saem)
      * @param  list<\App\Enums\MovementLoad>  $avoidLoads  o que as limitações pedem para evitar
-     * @param  list<string>  $excludeNames  nomes (normalizados) que o profissional marcou para evitar
+     * @param  list<string>  $excludeNames  nomes (normalizados) que o profissional marcou para evitar, ou que a pessoa não quer
+     * @param  list<string>  $split  o foco de cada treino, na ordem (GymWorkoutGenerator::SPLIT_CHOICES); vazio = o Cerne divide pelos dias
+     * @param  list<int>  $workoutMinutes  o tempo de cada treino da divisão, quando os dias têm tempos diferentes
+     * @param  bool  $absEvery  abdômen em todos os treinos
+     * @param  bool|null  $cardio  aeróbico dentro do treino: sim, não, ou nulo (a regra do objetivo)
      */
     public function __construct(
         public GymGoal $goal,
@@ -41,6 +45,10 @@ final readonly class GymGeneratorInput
         public array $limitationRestrictions = [],
         public array $avoidLoads = [],
         public array $excludeNames = [],
+        public array $split = [],
+        public array $workoutMinutes = [],
+        public bool $absEvery = false,
+        public ?bool $cardio = null,
     ) {}
 
     /** A pessoa pediu para proteger a região, ou uma limitação salva pede, e o nome do exercício indica que ele não serve. */

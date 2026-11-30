@@ -2,12 +2,14 @@
 
 namespace App\Support\Forms;
 
+use App\Enums\ActivityType;
 use App\Enums\DebtAmortization;
 use App\Enums\DebtRateBasis;
 use App\Models\CreditCard;
 use App\Services\Activities\ActivityWeekService;
 use App\Support\Activities\PlanRules;
 use App\Support\Activities\ReadinessQuestions;
+use App\Support\Activities\SessionGuide;
 use App\Support\Debts\DebtScheduleCalculator;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
@@ -314,10 +316,14 @@ final class FormConsequence
     }
 
     /** @return list<string> */
-    public static function healthFollowup(bool $comConsulta): array
+    public static function healthFollowup(bool $comConsulta, int $regioes = 0, string $cuidado = 'care'): array
     {
         return array_values(array_filter([
             $comConsulta ? 'A consulta escolhida entra na linha do tempo, sem ser copiada.' : null,
+            $regioes === 0 ? null : ($regioes === 1 ? 'A região informada vira uma limitação' : 'As '.$regioes.' regiões informadas viram limitações').' em investigação, neste acompanhamento e na Ficha de Saúde.',
+            $regioes === 0 ? null : ($cuidado === 'watch'
+                ? 'Em "só observar", os programas de atividades não pausam nada por causa disso.'
+                : 'Nas atividades da própria pessoa, o Cerne passa a sugerir pausar o que mais exige dessas regiões. Nada muda sem a aprovação dela.'),
             'Quem vê a Agenda de Saúde desta pessoa vê o acompanhamento. O consultor não vê.',
         ]));
     }
@@ -725,6 +731,39 @@ final class FormConsequence
         ]));
     }
 
+    /** @return list<string> */
+    public static function activityWish(string $quando, ?ActivityType $tipo): array
+    {
+        return array_values(array_filter([
+            'Só você vê. Guardar não põe nada na semana.',
+            match ($quando) {
+                'now' => 'Depois de guardar, o botão "Pôr na semana" já aparece.',
+                'clearance' => 'Fica com o dia reservado até você registrar a liberação. Depois, é você quem põe na semana.',
+                'date', 'weeks' => 'O Cerne mostra quando chegar a hora. É você quem põe na semana.',
+                default => 'Fica guardada até você tocar em "Quero começar agora".',
+            },
+            $tipo !== null && $tipo !== ActivityType::Running && ! SessionGuide::knows($tipo) ? 'Nesta atividade o Cerne reserva o horário e acompanha duração, esforço e dor, sem montar exercícios.' : null,
+        ]));
+    }
+
+    /** @return list<string> */
+    public static function weekPreferences(int $diasDaAcademia): array
+    {
+        return [
+            $diasDaAcademia === 0 ? 'Sem dias marcados, o plano sugere os dias da academia.' : 'A semana e o plano usam estes '.$diasDaAcademia.' dias para a academia.',
+            'Guardar não muda o seu treino. Para trocar os exercícios pela nova divisão, veja o treino e salve como fase nova.',
+        ];
+    }
+
+    /** @return list<string> */
+    public static function weekGym(bool $temFase): array
+    {
+        return array_values(array_filter([
+            'O treino vira uma fase nova na Academia, e você pode trocar qualquer exercício lá.',
+            $temFase ? 'A fase atual é encerrada. O histórico e as cargas já registradas continuam.' : null,
+        ]));
+    }
+
     /**
      * @param  ?string  $liberacao  'yes', 'no' ou nulo; só vale quando há algum "sim"
      * @return list<string>
@@ -758,6 +797,7 @@ final class FormConsequence
                 ? ', os dias da academia do seu perfil.'
                 : '. Como o seu perfil não tem dias marcados, esses passam a ser os dias da academia.'),
             $proposta['layout']['aerobic'] !== [] ? 'Dias de aeróbico: '.$dias($proposta['layout']['aerobic']).'.' : null,
+            $proposta['wish_sessions'] !== [] ? 'Entram também as atividades que você aceitou: '.implode(', ', array_unique(array_column($proposta['wish_sessions'], 'name'))).'.' : null,
             'Primeira semana com '.$primeira.' minutos de aeróbico, contando o esporte ('.$proposta['baseline']['sport'].' min).',
             $proposta['light'] ? 'Plano leve: os minutos não aumentam.' : 'Os minutos só aumentam depois de uma semana com ao menos '.PlanRules::ADHERENCE_PERCENT.'% do aeróbico feito.',
             $treinosAjustados > 0 ? 'Séries, repetições e descanso mudam em '.$treinosAjustados.($treinosAjustados === 1 ? ' treino' : ' treinos').'. Os exercícios e o histórico ficam.' : 'Os exercícios, as séries e o histórico ficam como estão.',

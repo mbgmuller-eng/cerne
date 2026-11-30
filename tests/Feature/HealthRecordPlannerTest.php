@@ -364,7 +364,9 @@ class HealthRecordPlannerTest extends TestCase
         $planejador = app(WeekPlannerService::class);
 
         $this->assertSame(150, $planejador->target('health', 60, false));
-        $this->assertSame(180, $planejador->target('weight_loss', 90, false));
+        $this->assertSame(200, $planejador->target('weight_loss', 90, false));
+        // Quem parte do zero começa em um volume que faz sentido, e não em 15 minutos na semana.
+        $this->assertSame([80, 95, 110, 90, 125, 140, 155, 125, 170, 185, 200, 160], array_column($planejador->progression(0, 200, false), 'minutes'));
         $this->assertSame(300, $planejador->target('weight_loss', 280, false));
         $this->assertSame(330, $planejador->target('weight_loss', 330, false));
         $this->assertSame(40, $planejador->target('weight_loss', 0, true));

@@ -77,6 +77,43 @@
                 </select>
                 <p class="mt-1 text-xs text-slate-400">A consulta continua no check-up dela, se estiver em um: não é preciso cadastrar de novo.</p>
             </div>
+            <fieldset class="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-white/10" data-onde-no-corpo>
+                <legend class="px-1 text-xs font-semibold text-slate-600 dark:text-slate-300">Onde no corpo (opcional)</legend>
+                <div>
+                    <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Onde você sente</p>
+                    <div class="mt-1.5 flex flex-wrap gap-x-3 gap-y-1.5">
+                        @foreach ($regioes as $v => $r)
+                            <label class="flex items-center gap-1.5 text-sm text-slate-700 dark:text-slate-300" wire:key="sente-{{ $v }}"><input type="checkbox" wire:model.live="bodyFelt" value="{{ $v }}" class="h-4 w-4 shrink-0 rounded border-slate-300"> {{ $r }}</label>
+                        @endforeach
+                    </div>
+                </div>
+                @if ($bodyFelt !== [])
+                    <div wire:key="lado-do-corpo">
+                        <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">Lado (opcional)</label>
+                        <select wire:model="bodySide" class="select mt-1.5 w-full">
+                            <option value="">Não informar</option>
+                            @foreach ($lados as $v => $r)<option value="{{ $v }}">{{ $r }}</option>@endforeach
+                        </select>
+                    </div>
+                @endif
+                <div>
+                    <p class="text-xs font-medium text-slate-500 dark:text-slate-400">O que está sendo investigado</p>
+                    <div class="mt-1.5 flex flex-wrap gap-x-3 gap-y-1.5">
+                        @foreach ($regioes as $v => $r)
+                            <label class="flex items-center gap-1.5 text-sm text-slate-700 dark:text-slate-300" wire:key="investiga-{{ $v }}"><input type="checkbox" wire:model.live="bodySuspected" value="{{ $v }}" class="h-4 w-4 shrink-0 rounded border-slate-300"> {{ $r }}</label>
+                        @endforeach
+                    </div>
+                    <p class="mt-1 text-xs text-slate-400">Pode ser diferente de onde dói. Uma dor na coxa pode estar sendo investigada na coluna.</p>
+                </div>
+                @if ($bodyFelt !== [] || $bodySuspected !== [])
+                    <div wire:key="cuidado-do-corpo">
+                        <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">Nas atividades</label>
+                        <select wire:model.live="bodyCare" class="select mt-1.5 w-full">
+                            @foreach ($cuidados as $v => $r)<option value="{{ $v }}">{{ $r }}</option>@endforeach
+                        </select>
+                    </div>
+                @endif
+            </fieldset>
             <x-form-consequence :lines="$consequencia" />
             <x-form-errors />
             <button type="submit" class="btn-primary w-full px-3 py-2 text-sm">Criar acompanhamento</button>

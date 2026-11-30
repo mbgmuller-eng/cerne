@@ -56,14 +56,17 @@ class PlanReviewService
         return PhysicalLimitation::query()->where('member_id', $membro)->with('followup')->orderBy('created_at')->get();
     }
 
-    /** @return Collection<int, PhysicalLimitation> as que os programas levam em conta: ativas, e só se a pessoa não desligou no perfil */
+    /**
+     * @return Collection<int, PhysicalLimitation> as que mudam os programas: ativas, com "cuidar", e só se a pessoa não desligou no perfil. As
+     *                                             marcadas como "só observar" ficam de fora daqui: nada é pausado por causa delas.
+     */
     public function considered(): Collection
     {
         if (! $this->activities->profile()->consider_limitations) {
             return collect();
         }
 
-        return $this->ownLimitations()->filter(fn (PhysicalLimitation $l) => $l->isActive())->values();
+        return $this->ownLimitations()->filter(fn (PhysicalLimitation $l) => $l->changesActivities())->values();
     }
 
     /**
@@ -73,7 +76,7 @@ class PlanReviewService
      */
     public function generatorLimits(): array
     {
-        $limitacoes = $this->ownLimitations()->filter(fn (PhysicalLimitation $l) => $l->isActive())->values();
+        $limitacoes = $this->ownLimitations()->filter(fn (PhysicalLimitation $l) => $l->changesActivities())->values();
         $restricoes = [];
         $evitar = [];
         $resumo = [];
@@ -210,7 +213,7 @@ class PlanReviewService
      */
     private function restores(GymPlan $plano): array
     {
-        $ativas = $this->ownLimitations()->filter(fn (PhysicalLimitation $l) => $l->isActive())->pluck('id')->all();
+        $ativas = $this->ownLimitations()->filter(fn (PhysicalLimitation $l) => $l->changesActivities())->pluck('id')->all();
 
         return GymPlanAdjustment::query()->where('plan_id', $plano->id)->whereNull('reverted_at')
             ->whereIn('kind', [GymPlanAdjustment::PAUSED, GymPlanAdjustment::SWAPPED, GymPlanAdjustment::FEWER_SETS])

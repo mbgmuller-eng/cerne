@@ -28,6 +28,29 @@
         </div>
     @endif
 
+    <section class="card min-w-0 space-y-2 p-5" data-o-que-o-cerne-sabe>
+        <h2 class="text-sm font-semibold text-slate-900 dark:text-white">O que o Cerne já sabe</h2>
+        @if ($sobre)
+            <p class="text-sm text-slate-700 dark:text-slate-300">{{ collect([$sobre['age'] !== null ? $sobre['age'].' anos' : null, $sobre['height'] !== null ? number_format($sobre['height'] / 100, 2, ',', '').' m' : null, $sobre['weight'] !== null ? \App\Support\Health\BodyMass::format($sobre['weight']).' kg' : null, $sobre['bmi'] !== null ? 'IMC '.\App\Support\Health\BodyMass::format($sobre['bmi']) : null])->filter()->implode(' · ') ?: 'Idade, peso e altura ainda não informados.' }}</p>
+        @endif
+        @forelse ($corpo as $l)
+            <p class="text-sm text-slate-700 dark:text-slate-300" wire:key="corpo-{{ $l->id }}">{{ $l->placeLabel() }}: {{ mb_strtolower($l->status->label()) }} · nas atividades: {{ mb_strtolower($l->care->shortLabel()) }}.</p>
+        @empty
+            <p class="text-sm text-slate-500 dark:text-slate-400">Nenhuma região do corpo registrada.</p>
+        @endforelse
+        <p class="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+            <a href="{{ route('health.card.index') }}" wire:navigate class="font-medium text-saude-800 underline dark:text-saude-200">Ficha de Saúde (medidas e desconfortos)</a>
+            <a href="{{ route('health.followups.index') }}" wire:navigate class="font-medium text-saude-800 underline dark:text-saude-200">Acompanhamentos (onde no corpo)</a>
+            <a href="{{ route('health.activities.profile') }}" wire:navigate class="font-medium text-saude-800 underline dark:text-saude-200">Meu perfil (o que já faço)</a>
+        </p>
+    </section>
+
+    {{-- Chaves fixas: sem elas, a atualização da página recriava os quadros e o treino proposto sumia logo depois de aparecer. --}}
+    <div class="grid items-start gap-4 xl:grid-cols-2" wire:key="perguntas-da-semana">
+        <div class="min-w-0" wire:key="coluna-desejos"><livewire:activities.activity-wishes key="desejos" /></div>
+        <div class="min-w-0" wire:key="coluna-agenda"><livewire:activities.week-preferences key="agenda-e-academia" /></div>
+    </div>
+
     @error('form') <p class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800 dark:bg-red-500/10 dark:text-red-300" data-form-error>{{ $message }}</p> @enderror
 
     @if ($vigente)
@@ -53,13 +76,9 @@
             <div>
                 <p class="text-sm text-slate-700 dark:text-slate-300">Esta semana: <strong>{{ $vigente['done'] }}</strong> de <strong>{{ $vigente['minutes'] }}</strong> minutos de aeróbico.</p>
                 <x-barra-progresso class="mt-1.5 max-w-md" :progresso="$vigente['minutes'] > 0 ? intdiv($vigente['done'] * 100, $vigente['minutes']) : 0" cor="bg-saude-800 dark:bg-saude-200" />
-                @if ($vigente['sessions'] !== [])
-                    <ul class="mt-2 space-y-1 text-sm text-slate-600 dark:text-slate-300">
-                        @foreach ($vigente['sessions'] as $s)
-                            <li wire:key="sessao-{{ $s['weekday'] }}">{{ $nomesDosDias[$s['weekday']] }}: {{ mb_strtolower($s['type']->label()) }}, {{ $s['minutes'] }} min{{ $s['finisher'] ? ' no fim do treino' : '' }}</li>
-                        @endforeach
-                    </ul>
-                @endif
+                <div class="mt-3 space-y-2">
+                    @include('livewire.activities.partials.week-model', ['dias' => $vigente['days'], 'prefixo' => 'vigente'])
+                </div>
                 <p class="mt-1 text-xs text-slate-400">Confirme cada sessão em <a href="{{ route('health.activities.index') }}" wire:navigate class="underline">Minha semana</a>. Conta todo aeróbico feito, inclusive o esporte e a corrida.</p>
             </div>
 
@@ -137,23 +156,7 @@
                     {{ $proposta['light'] ? 'O plano leve fica em '.$proposta['target'].' min.' : 'O plano mira '.$proposta['target'].' min por semana.' }}
                 </p>
 
-                <ul class="divide-y divide-slate-100 text-sm dark:divide-white/10">
-                    @foreach ($nomesDosDias as $d => $nome)
-                        @php
-                            $partes = [];
-                            if (in_array($d, $proposta['layout']['strength'], true)) { $partes[] = 'Musculação'; }
-                            if (isset($proposta['sport_days'][$d])) { $partes[] = 'Esporte ('.$proposta['sport_days'][$d].' min)'; }
-                            if (isset($proposta['running_days'][$d])) { $partes[] = 'Programa de corrida ('.$proposta['running_days'][$d].' min)'; }
-                            foreach ($proposta['week'] as $s) {
-                                if ($s['weekday'] === $d) { $partes[] = $s['type']->label().', '.$s['minutes'].' min'.($s['finisher'] ? ' no fim do treino' : ''); }
-                            }
-                        @endphp
-                        <li class="flex gap-3 py-1.5" wire:key="dia-{{ $d }}">
-                            <span class="w-20 shrink-0 font-medium text-slate-700 dark:text-slate-200">{{ $nome }}</span>
-                            <span @class(['min-w-0 text-slate-600 dark:text-slate-300', 'text-slate-400 dark:text-slate-500' => $partes === []])>{{ $partes !== [] ? implode(' + ', $partes) : 'Descanso' }}</span>
-                        </li>
-                    @endforeach
-                </ul>
+                @include('livewire.activities.partials.week-model', ['dias' => $modelo, 'prefixo' => 'proposta'])
 
                 @if (($semDiaCerto = $proposta['baseline']['sport'] - array_sum($proposta['sport_days'])) > 0)
                     <p class="text-xs text-slate-500 dark:text-slate-400" data-sem-dia-certo>Contam ainda {{ $semDiaCerto }} min por semana de esporte sem dia certo, que não aparecem na lista.</p>
@@ -166,7 +169,7 @@
                     <p class="text-xs text-amber-800 dark:text-amber-300">Com esses dias, sobra treino de pernas na véspera do esporte. Marque outros dias, se puder.</p>
                 @endif
                 @if ($proposta['missing_minutes'] > 0)
-                    <p class="text-xs text-amber-800 dark:text-amber-300">Faltam {{ $proposta['missing_minutes'] }} min que não couberam nos dias marcados. Marque mais um dia, se puder.</p>
+                    <p class="text-xs text-amber-800 dark:text-amber-300">Faltam {{ $proposta['missing_minutes'] }} min de aeróbico que não cabem no tempo dos dias marcados. Marque mais um dia ou aumente o tempo de um dia, se puder.</p>
                 @endif
 
                 @include('livewire.activities.partials.progression', ['semanas' => $proposta['progression'], 'atual' => null, 'leveDoPlano' => $proposta['light']])

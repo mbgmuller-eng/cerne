@@ -6,11 +6,13 @@ use App\Enums\ActivityRecordStatus;
 use App\Enums\ActivityType;
 use App\Models\ActivityPlan;
 use App\Models\ActivityRecord;
+use App\Models\ActivityWish;
 use App\Models\GymWorkout;
 use App\Models\RunningProgram;
 use App\Services\GymPlanService;
 use App\Support\Activities\PlanRules;
 use App\Support\Activities\RunningLadder;
+use App\Support\Activities\SessionGuide;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
@@ -26,12 +28,14 @@ class WeekPlannerService
     public function __construct(
         private readonly ActivityService $activities,
         private readonly GymPlanService $plans,
+        private readonly PlanReviewService $review,
+        private readonly ActivityWishService $wishes,
     ) {}
 
     /** Os aeróbicos que o plano sabe encaixar. Corrida tem programa próprio, com as regras dela. */
     public static function aerobicTypes(): array
     {
-        return [ActivityType::Walking, ActivityType::Cycling, ActivityType::Swimming, ActivityType::Elliptical];
+        return SessionGuide::guided();
     }
 
     /**
@@ -84,7 +88,7 @@ class WeekPlannerService
             return $base;
         }
 
-        $alvo = $objetivo === 'weight_loss' ? max(PlanRules::WHO_MINIMUM, $base + PlanRules::WEIGHT_LOSS_EXTRA) : max(PlanRules::WHO_MINIMUM, $base);
+        $alvo = $objetivo === 'weight_loss' ? max(PlanRules::WEIGHT_LOSS_TARGET, $base + PlanRules::WEIGHT_LOSS_EXTRA) : max(PlanRules::WHO_MINIMUM, $base);
 
         return self::round5(min(PlanRules::CEILING, $alvo));
     }
@@ -96,8 +100,9 @@ class WeekPlannerService
             return $alvo;
         }
 
-        $atual = $base;
-        $semana = $base;
+        // Quem parte de pouco ou nada começa em um volume que já faz sentido (PlanRules::START_MINUTES), e não em 15 minutos na semana.
+        $atual = $alvo > $base ? max($base, min($alvo, PlanRules::START_MINUTES) - PlanRules::MAX_WEEKLY_INCREASE) : $base;
+        $semana = $atual;
 
         for ($s = 1; $s <= $passo; $s++) {
             if ($s % PlanRules::DELOAD_EVERY === 0) {
@@ -199,47 +204,239 @@ class WeekPlannerService
     }
 
     /**
-     * Distribui os minutos que não vêm do esporte nem da corrida: um pouco no fim da musculação e o resto nos dias de aeróbico.
+     * Quanto cabe de aeróbico em cada dia: no dia de academia, o que sobra do tempo da pessoa depois do treino daquele dia; no dia só de
+     * aeróbico, o teto de uma sessão.
+     *
+     * @param  list<int>  $forca
+     * @param  list<int>  $aerobico
+     * @return array<int, int>
+     */
+    public function capacities(array $forca, array $aerobico): array
+    {
+        $treinos = $this->strengthByDay($forca);
+        $saida = [];
+
+        foreach ($forca as $dia) {
+            $treino = $treinos[$dia] ?? null;
+            $musculacao = $treino !== null && $treino->workoutExercises->isNotEmpty() ? $this->review->estimateMinutes($treino->workoutExercises) : PlanRules::STRENGTH_RESERVE;
+            $saida[$dia] = min(PlanRules::SESSION_MAX, max(0, (int) (floor(($this->activities->minutesFor($dia) - $musculacao) / 5) * 5)));
+        }
+
+        foreach ($aerobico as $dia) {
+            $saida[$dia] = PlanRules::AEROBIC_DAY_MAX;
+        }
+
+        return $saida;
+    }
+
+    /**
+     * Qual treino da fase cai em cada dia de academia, na ordem do rodízio.
+     *
+     * @param  list<int>  $forca
+     * @return array<int, GymWorkout>
+     */
+    public function strengthByDay(array $forca): array
+    {
+        $fase = $this->plans->activePlan();
+        $treinos = $this->phaseWorkouts();
+
+        if ($fase === null || $treinos->isEmpty()) {
+            return [];
+        }
+
+        $primeiro = max(0, (int) $treinos->search(fn (GymWorkout $t) => $t->id === $this->plans->nextWorkout($fase)?->id));
+        $saida = [];
+
+        foreach (array_values($forca) as $i => $dia) {
+            $saida[$dia] = $treinos[($primeiro + $i) % $treinos->count()];
+        }
+
+        return $saida;
+    }
+
+    /**
+     * Distribui o aeróbico que falta: os dias só de aeróbico recebem a sua parte primeiro; depois os dias de academia, começando pelos de menos
+     * folga; o que sobrar volta para quem ainda tem espaço. Nenhum bloco menor que PlanRules::MIN_BLOCK. No plano leve, havendo dia só de
+     * aeróbico, a academia não recebe nada.
      *
      * @param  list<int>  $forca
      * @param  list<int>  $aerobico
      * @param  list<string>  $tipos
+     * @param  array<int, int>  $capacidades
      * @return list<array{weekday: int, type: ActivityType, minutes: int, finisher: bool}>
      */
-    public function sessions(int $minutosDaSemana, int $minutosDeEsporte, array $forca, array $aerobico, array $tipos, bool $leve): array
+    public function sessions(int $falta, array $forca, array $aerobico, array $tipos, bool $leve, array $capacidades): array
     {
-        $resto = max(0, $minutosDaSemana - $minutosDeEsporte);
-        $tipos = array_values(array_filter(array_map(fn (string $t) => ActivityType::tryFrom($t), $tipos), fn (?ActivityType $t) => $t !== null && in_array($t, self::aerobicTypes(), true)))
+        $tipos = array_values(array_filter(array_map(fn (string $t) => ActivityType::tryFrom($t), $tipos), fn (?ActivityType $t) => $t !== null && SessionGuide::knows($t)))
             ?: [ActivityType::Walking];
+        $comForca = $leve && $aerobico !== [] ? [] : array_values($forca);
+        $dado = array_fill_keys([...$aerobico, ...$comForca], 0);
+        $resto = $falta;
+
+        foreach ($aerobico as $dia) {
+            $parte = max(20, self::round5($falta * PlanRules::AEROBIC_DAY_SHARE / 100));
+            $m = min($capacidades[$dia] ?? 0, $parte, $resto);
+
+            if ($m >= PlanRules::MIN_BLOCK) {
+                $dado[$dia] = $m;
+                $resto -= $m;
+            }
+        }
+
+        $porFolga = $comForca;
+        usort($porFolga, fn (int $a, int $b) => ($capacidades[$a] ?? 0) <=> ($capacidades[$b] ?? 0));
+
+        foreach ($porFolga as $i => $dia) {
+            $parte = self::round5($resto / (count($porFolga) - $i));
+            $m = min($capacidades[$dia] ?? 0, max($parte, PlanRules::MIN_BLOCK), $resto);
+
+            if ($m >= PlanRules::MIN_BLOCK) {
+                $dado[$dia] = $m;
+                $resto -= $m;
+            }
+        }
+
+        foreach (array_keys($dado) as $dia) {
+            $extra = min($resto, ($capacidades[$dia] ?? 0) - $dado[$dia]);
+
+            if ($extra > 0 && ($dado[$dia] > 0 || $extra >= PlanRules::MIN_BLOCK)) {
+                $dado[$dia] += $extra;
+                $resto -= $extra;
+            }
+        }
+
+        ksort($dado);
         $saida = [];
+        $i = 0;
 
-        if (! $leve && $aerobico !== []) {
-            foreach ($forca as $dia) {
-                $m = min(PlanRules::FINISHER_MINUTES, $resto);
-
-                if ($m > 0) {
-                    $saida[] = ['weekday' => (int) $dia, 'type' => $tipos[0], 'minutes' => $m, 'finisher' => true];
-                    $resto -= $m;
-                }
-            }
-        }
-
-        // Sem dia só de aeróbico, tudo vai para o fim da musculação.
-        $destino = $aerobico !== [] ? $aerobico : $forca;
-        $quantos = count($destino);
-
-        foreach (array_values($destino) as $i => $dia) {
-            $m = min(PlanRules::SESSION_MAX, (int) round($resto / ($quantos - $i)));
-            $resto -= $m;
-
+        foreach ($dado as $dia => $m) {
             if ($m > 0) {
-                $saida[] = ['weekday' => (int) $dia, 'type' => $tipos[$i % count($tipos)], 'minutes' => $m, 'finisher' => $aerobico === []];
+                $saida[] = ['weekday' => (int) $dia, 'type' => $tipos[$i++ % count($tipos)], 'minutes' => $m, 'finisher' => in_array($dia, $forca, true)];
             }
         }
-
-        usort($saida, fn (array $a, array $b) => $a['weekday'] <=> $b['weekday']);
 
         return $saida;
+    }
+
+    /**
+     * Os dias que já têm dono: esporte com dia fixo, programa de corrida e as atividades já aceitas. O aeróbico do plano não conta: ele é que
+     * se ajusta em volta. A lista "o que quero fazer" e a semana usam ESTA conta, para dizerem o mesmo dia.
+     *
+     * @param  list<array{weekday: int}>  $aceitas
+     * @return list<int>
+     */
+    public function takenDays(array $aceitas = []): array
+    {
+        return array_values(array_unique([...array_keys($this->sportDays()), ...array_keys($this->runningDays()), ...array_column($aceitas, 'weekday')]));
+    }
+
+    /**
+     * Onde cada atividade que ainda não começou caberia, uma depois da outra (duas não ficam reservando o mesmo dia livre).
+     *
+     * @param  iterable<ActivityWish>  $desejos
+     * @param  list<int>  $forca
+     * @param  list<array{weekday: int}>  $aceitas
+     * @return array<string, list<int>> id da atividade => dias
+     */
+    public function placePending(iterable $desejos, array $forca, array $aceitas = []): array
+    {
+        $ocupados = $this->takenDays($aceitas);
+        $saida = [];
+
+        foreach ($desejos as $desejo) {
+            if ($desejo->activity === ActivityType::Running) {
+                continue;
+            }
+
+            $dias = $this->placeWish($desejo, $ocupados, $forca);
+            $saida[$desejo->id] = $dias;
+            $ocupados = array_values(array_unique([...$ocupados, ...$dias]));
+        }
+
+        return $saida;
+    }
+
+    /**
+     * Em que dias uma atividade desejada caberia: o dia que a pessoa pediu; depois dias sem nada, deixando um livre; depois um dia de academia
+     * que não seja de pernas; por fim, qualquer um.
+     *
+     * @param  list<int>  $ocupados  dias com esporte, corrida ou outra atividade aceita
+     * @param  list<int>  $forca
+     * @return list<int>
+     */
+    public function placeWish(ActivityWish $desejo, array $ocupados, array $forca): array
+    {
+        $treinos = $this->strengthByDay($forca);
+        $livres = array_values(array_diff(range(0, 6), $ocupados, $forca));
+        $semPernas = array_values(array_filter($forca, fn (int $d) => ! $this->isLegWorkout($treinos[$d] ?? null)));
+        $candidatos = [
+            ...($desejo->weekday !== null ? [$desejo->weekday] : []),
+            // O último dia livre fica de descanso.
+            ...array_slice($livres, 0, max(0, count($livres) - 1)),
+            ...array_values(array_diff($semPernas, $ocupados)),
+            ...array_values(array_diff(range(0, 6), $ocupados)),
+            ...range(0, 6),
+        ];
+
+        $dias = array_slice(array_values(array_unique($candidatos)), 0, max(1, min(7, $desejo->times_per_week)));
+        sort($dias);
+
+        return $dias;
+    }
+
+    /**
+     * As sessões das atividades que a pessoa já aceitou, em uma semana. Quem está entrando começa com a dose de entrada e aumenta a cada
+     * semana.
+     *
+     * @return list<array{wish: string, weekday: int, type: ActivityType, name: string, minutes: int, weeks: int}>
+     */
+    public function wishSessions(CarbonImmutable $inicio): array
+    {
+        $ocupados = array_values(array_unique([...array_keys($this->sportDays()), ...array_keys($this->runningDays())]));
+        $forca = $this->gymDays();
+        $saida = [];
+
+        foreach ($this->wishes->started() as $desejo) {
+            /** @var ActivityWish $desejo */
+            if ($desejo->activity === ActivityType::Running || ActivityWeekService::weekStart($desejo->started_on->toImmutable())->gt($inicio)) {
+                continue;
+            }
+
+            $semanas = max(0, (int) round(ActivityWeekService::weekStart($desejo->started_on->toImmutable())->diffInDays($inicio) / 7));
+
+            foreach ($this->placeWish($desejo, $ocupados, $forca) as $dia) {
+                $saida[] = [
+                    'wish' => $desejo->id, 'weekday' => $dia, 'type' => $desejo->activity, 'name' => $desejo->name(), 'weeks' => $semanas,
+                    'minutes' => SessionGuide::introMinutes($desejo->activity, $desejo->minutes, $semanas + 1),
+                ];
+                $ocupados[] = $dia;
+            }
+        }
+
+        return $saida;
+    }
+
+    /** @return list<int> os dias da academia do perfil */
+    private function gymDays(): array
+    {
+        $dias = array_values(array_unique(array_map('intval', (array) $this->activities->profile()->gym_days)));
+        sort($dias);
+
+        return $dias;
+    }
+
+    /** @param  list<array{type: ActivityType, minutes: int}>  $sessoes */
+    private function aerobicMinutes(array $sessoes): int
+    {
+        return (int) array_sum(array_map(fn (array $s) => $s['type']->isAerobic() ? $s['minutes'] : 0, $sessoes));
+    }
+
+    /** @return Collection<int, GymWorkout> */
+    private function phaseWorkouts(): Collection
+    {
+        $fase = $this->plans->activePlan();
+
+        return $fase !== null ? GymWorkout::query()->where('plan_id', $fase->id)->with('workoutExercises.exercise')->orderBy('position')->get() : collect();
     }
 
     /**
@@ -247,7 +444,7 @@ class WeekPlannerService
      *
      * @param  list<int>  $disponiveis
      * @param  list<string>  $tipos
-     * @return array{goal: string, light: bool, baseline: array<string, mixed>, target: int, layout: array<string, mixed>, week: list<array<string, mixed>>, progression: list<array<string, mixed>>, sport_days: array<int, int>, missing_minutes: int}
+     * @return array{goal: string, light: bool, baseline: array<string, mixed>, target: int, layout: array<string, mixed>, week: list<array<string, mixed>>, progression: list<array<string, mixed>>, sport_days: array<int, int>, running_days: array<int, int>, wish_sessions: list<array<string, mixed>>, planned_minutes: int, missing_minutes: int}
      */
     public function proposal(string $objetivo, array $disponiveis, array $tipos, bool $leve): array
     {
@@ -256,8 +453,15 @@ class WeekPlannerService
         $divisao = $this->layout($disponiveis, $leve);
         $primeira = $this->minutesAt(1, $base['total'], $alvo, $leve);
         $corrida = $this->runningDays();
-        $foraDoPlano = $base['sport'] + array_sum($corrida);
-        $sessoes = $this->sessions($primeira, $foraDoPlano, $divisao['strength'], $divisao['aerobic'], $tipos, $leve);
+        $desejadas = $this->wishSessions(ActivityWeekService::weekStart(CarbonImmutable::today()));
+        $aerobico = array_values(array_diff($divisao['aerobic'], array_column($desejadas, 'weekday')));
+        $divisao['aerobic'] = $aerobico;
+        $coberto = $base['sport'] + array_sum($corrida) + $this->aerobicMinutes($desejadas);
+        $falta = max(0, $primeira - $coberto);
+        $sessoes = $this->sessions($falta, $divisao['strength'], $aerobico, $tipos, $leve, $this->capacities($divisao['strength'], $aerobico));
+        // Dia só de aeróbico que não recebeu nada não é dia de aeróbico.
+        $divisao['aerobic'] = array_values(array_intersect($aerobico, array_column($sessoes, 'weekday')));
+        $distribuido = (int) array_sum(array_column($sessoes, 'minutes'));
 
         return [
             'goal' => $objetivo,
@@ -269,8 +473,10 @@ class WeekPlannerService
             'progression' => $this->progression($base['total'], $alvo, $leve),
             'sport_days' => $this->sportDays(),
             'running_days' => $corrida,
-            // O que não coube nos dias marcados.
-            'missing_minutes' => max(0, $primeira - $foraDoPlano - array_sum(array_column($sessoes, 'minutes'))),
+            'wish_sessions' => $desejadas,
+            'planned_minutes' => $primeira,
+            // O que não coube no tempo dos dias marcados.
+            'missing_minutes' => max(0, $falta - $distribuido),
         ];
     }
 
@@ -306,6 +512,14 @@ class WeekPlannerService
         return ['step' => $passo, 'history' => array_reverse($historico)];
     }
 
+    /** Quantas semanas do plano em vigor foram cumpridas (é a condição de algumas atividades desejadas). */
+    public function completedWeeks(): int
+    {
+        $plano = $this->active();
+
+        return $plano === null ? 0 : $this->progress($plano)['step'] - 1;
+    }
+
     /** As sessões do plano em uma semana (a atual ou futura). Semana futura não supõe que a progressão vai andar. */
     public function sessionsFor(ActivityPlan $plano, CarbonImmutable $inicio): array
     {
@@ -313,9 +527,13 @@ class WeekPlannerService
         $minutos = $this->minutesAt($passo, $plano->base_minutes, $plano->target_minutes, $plano->is_light);
 
         $corrida = $this->runningDays();
-        $aerobico = array_values(array_diff((array) $plano->aerobic_days, array_keys($corrida)));
+        $desejadas = $this->wishSessions($inicio);
+        $forca = array_map('intval', (array) $plano->strength_days);
+        $aerobico = array_values(array_diff((array) $plano->aerobic_days, array_keys($corrida), array_column($desejadas, 'weekday')));
+        // Só preenche o que o esporte, a corrida e as atividades aceitas ainda não cobrem.
+        $falta = max(0, $minutos - $plano->sport_minutes - array_sum($corrida) - $this->aerobicMinutes($desejadas));
 
-        return $this->sessions($minutos, $plano->sport_minutes + array_sum($corrida), (array) $plano->strength_days, $aerobico, (array) $plano->aerobic_types, $plano->is_light);
+        return $this->sessions($falta, $forca, $aerobico, (array) $plano->aerobic_types, $plano->is_light, $this->capacities($forca, $aerobico));
     }
 
     /** @return Collection<int, ActivityRecord> */

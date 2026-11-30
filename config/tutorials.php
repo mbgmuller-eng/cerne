@@ -297,6 +297,7 @@ return [
             'summary' => 'Um problema de saúde por vez, com consultas, exames, documentos, anotações e atividades.',
             'steps' => [
                 'Use “+ Novo” ou abra a partir de uma consulta da Agenda. A consulta continua no check-up, se estiver em um.',
+                'Em “Onde no corpo”, marque onde sente e o que se investiga. As atividades da pessoa passam a levar em conta.',
                 'Na linha do tempo, acrescente consultas, exames pedidos, documentos e anotações com nota de dor.',
                 'No programa de atividades, registre o que o profissional orientou, os exercícios e as presenças.',
                 'Use “PDF para o médico” para levar o resumo a outro profissional.',
@@ -401,13 +402,13 @@ return [
 
         'health.activities.plan' => [
             'title' => 'Plano da semana',
-            'summary' => 'Musculação, aeróbico e descanso montados a partir do que você já faz.',
+            'summary' => 'A semana montada a partir do que você faz, do que quer fazer e do tempo que tem.',
             'steps' => [
                 'Responda antes às perguntas de prontidão. Sem liberação médica, o plano fica leve.',
-                'Escolha o objetivo, os dias em que pode se exercitar e os tipos de aeróbico.',
-                'Confira a semana proposta e o que muda no treino. Os exercícios e o histórico ficam.',
-                'Aplique. Os minutos só aumentam depois de uma semana cumprida.',
-                '“Desfazer atualização” devolve as séries, os dias e o que foi pausado.',
+                'Em “O que quero fazer”, guarde o que quer voltar, começar ou deixar para o futuro, e quando começar.',
+                'Informe os dias e o tempo da academia e a divisão dos treinos. Dá para ver um treino novo antes de salvar.',
+                'Escolha o objetivo e os aeróbicos e confira a semana proposta. Cada bloco abre com o detalhe.',
+                'Aplique. Os minutos só aumentam depois de uma semana cumprida, e dá para desfazer.',
             ],
             'tip' => 'É orientação geral, não prescrição. Só você vê estes dados.',
         ],

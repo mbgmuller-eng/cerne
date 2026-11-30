@@ -82,7 +82,8 @@ class ActivityWeekService
                 ->concat($this->plannedCommitments($compromissos, $inicio, $registros, $movidos))
                 ->concat($this->plannedGym($inicio, $hoje, $registros, $movidos, $treinos))
                 ->concat($this->plannedRunning($inicio, $registros, $movidos))
-                ->concat($this->plannedAerobic($inicio, $registros, $movidos));
+                ->concat($this->plannedAerobic($inicio, $registros, $movidos))
+                ->concat($this->plannedWishes($inicio, $registros, $movidos));
         }
 
         $itens = $itens->sortBy([['weekday', 'asc'], ['order', 'asc'], ['name', 'asc']])->values();
@@ -348,6 +349,41 @@ class ActivityWeekService
                 'ref' => $chave, 'key' => $chave, 'type' => $s['type'], 'name' => $s['type']->label().($s['finisher'] ? ' no fim do treino' : ''),
                 'weekday' => $dia, 'minutes' => $s['minutes'], 'effort' => $plano->is_light ? PlanRules::LIGHT_EFFORT : PlanRules::AEROBIC_EFFORT,
                 'movable' => true, 'detail' => $plano->is_light ? 'Plano leve: em ritmo que deixe conversar.' : null,
+            ]);
+        })->filter()->values();
+    }
+
+    /**
+     * As atividades que a pessoa aceitou da lista "o que quero fazer". Valem com ou sem plano em vigor.
+     *
+     * @param  Collection<int, ActivityRecord>  $registros
+     * @param  Collection<string, int>  $movidos
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function plannedWishes(CarbonImmutable $inicio, Collection $registros, Collection $movidos): Collection
+    {
+        $soltos = $registros->whereNull('planned_key')->where('status', ActivityRecordStatus::Done)->values();
+        $usados = [];
+
+        return collect($this->planner->wishSessions($inicio))->map(function (array $s) use ($inicio, $registros, $movidos, $soltos, &$usados): ?array {
+            $chave = 'w:'.$s['wish'].':'.$inicio->toDateString().':'.$s['weekday'];
+
+            if ($registros->contains('planned_key', $chave)) {
+                return null;
+            }
+
+            $dia = (int) $movidos->get($chave, $s['weekday']);
+            $cumprido = $soltos->first(fn (ActivityRecord $r) => ! isset($usados[$r->id]) && $r->activity === $s['type'] && $r->done_on->isSameDay($inicio->addDays($dia)));
+
+            if ($cumprido !== null) {
+                $usados[$cumprido->id] = true;
+
+                return null;
+            }
+
+            return $this->item([
+                'ref' => $chave, 'key' => $chave, 'type' => $s['type'], 'name' => $s['name'], 'weekday' => $dia, 'minutes' => $s['minutes'],
+                'effort' => PlanRules::AEROBIC_EFFORT, 'movable' => true,
             ]);
         })->filter()->values();
     }

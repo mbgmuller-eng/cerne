@@ -5,6 +5,7 @@ namespace App\Services\Activities;
 use App\Enums\ActivityRecordStatus;
 use App\Enums\ActivityType;
 use App\Enums\LimitationStatus;
+use App\Enums\MovementLoad;
 use App\Models\ActivityRecord;
 use App\Models\PhysicalLimitation;
 use App\Models\RunningProgram;
@@ -47,6 +48,10 @@ class RunningService
 
             if ($l->status === LimitationStatus::Investigating) {
                 return 'Há uma limitação em investigação ('.mb_strtolower($l->regionLabel()).'). Recomendo aguardar a liberação do profissional antes de começar a correr.';
+            }
+
+            if ($l->status === LimitationStatus::SelfReported && in_array(MovementLoad::Impact, $l->avoidLoads(), true)) {
+                return 'Você sente desconforto ('.mb_strtolower($l->regionLabel()).') e pediu cuidado com impacto. Recomendo conversar com um profissional antes de começar a correr.';
             }
         }
 

@@ -3,6 +3,10 @@
 namespace App\Livewire\Activities;
 
 use App\Livewire\Activities\Concerns\ActivityScreen;
+use App\Services\Activities\ActivityService;
+use App\Services\Activities\PlanReviewService;
+use App\Services\Activities\WeekModelService;
+use Livewire\Attributes\On;
 use App\Services\Activities\ActivityWeekService;
 use App\Services\Activities\ProgramUpdateService;
 use App\Services\Activities\ReadinessService;
@@ -53,7 +57,9 @@ class ActivityPlanPage extends Component
             $this->types = array_values((array) $atual->aerobic_types);
         } else {
             $membro = app(ProfileContext::class)->memberId();
-            $this->goal = $membro !== null && $measurements->goal($membro) !== null ? 'weight_loss' : 'health';
+            $perfil = app(ActivityService::class)->profile();
+            $this->goal = $perfil->plan_goal ?: ($membro !== null && $measurements->goal($membro) !== null ? 'weight_loss' : 'health');
+            $this->types = array_values((array) $perfil->aerobic_types) ?: $this->types;
             $dias = [0, 1, 2, 3, 4, 5];
             $this->editing = true;
         }
@@ -62,7 +68,19 @@ class ActivityPlanPage extends Component
         $this->selectEverything();
     }
 
-    public function updatedGoal(): void
+    public function updatedGoal(ActivityService $activities): void
+    {
+        // O objetivo também é o que o treino montado usa.
+        if (isset(WeekPlannerService::GOALS[$this->goal])) {
+            $activities->savePreferences(['plan_goal' => $this->goal]);
+        }
+
+        $this->selectEverything();
+    }
+
+    /** As respostas das seções de cima mudaram: a proposta é refeita. */
+    #[On('week-inputs-changed')]
+    public function refreshProposal(): void
     {
         $this->selectEverything();
     }
@@ -100,6 +118,7 @@ class ActivityPlanPage extends Component
             return;
         }
 
+        app(ActivityService::class)->savePreferences(['plan_goal' => $this->goal, 'aerobic_types' => $this->types]);
         $this->editing = false;
         $this->selectEverything();
         session()->flash('status', 'Programa atualizado. O aeróbico aparece em Minha semana.');
@@ -133,7 +152,12 @@ class ActivityPlanPage extends Component
             ? $planner->proposal($this->goal, $dias, $this->types, $leve) : null;
         $mudancas = $proposta !== null ? $update->prescriptionChanges($this->goal, $leve) : [];
         $pausas = $proposta !== null ? $update->pauses() : [];
-        $semCoisaNaSemana = $proposta !== null && $proposta['layout']['strength'] === [] && $proposta['layout']['aerobic'] === [];
+        $semCoisaNaSemana = $proposta !== null && $proposta['layout']['strength'] === [] && $proposta['layout']['aerobic'] === [] && $proposta['wish_sessions'] === [];
+        $modelos = app(WeekModelService::class);
+        $cumpridas = $planner->completedWeeks();
+        $modelo = $proposta !== null ? $modelos->days($proposta['layout']['strength'], $proposta['week'], $proposta['wish_sessions'], $leve, $cumpridas) : null;
+        $membro = app(ProfileContext::class)->member();
+        $medidas = app(HealthMeasurementService::class);
 
         $vigente = null;
 
@@ -146,7 +170,7 @@ class ActivityPlanPage extends Component
                 'history' => array_slice($andamento['history'], 0, 8),
                 'minutes' => $planner->minutesAt($andamento['step'], $plano->base_minutes, $plano->target_minutes, $plano->is_light),
                 'done' => (int) $planner->aerobicRecords($inicio)->sum('minutes'),
-                'sessions' => $planner->sessionsFor($plano, $inicio),
+                'days' => $modelos->days(array_map('intval', (array) $plano->strength_days), $planner->sessionsFor($plano, $inicio), $planner->wishSessions($inicio), (bool) $plano->is_light, $cumpridas),
                 'progression' => $planner->progression($plano->base_minutes, $plano->target_minutes, $plano->is_light),
                 // Quando a liberação mudou depois de aplicar, o plano precisa ser refeito para valer.
                 'stale' => $respondido && $plano->is_light !== $leve,
@@ -157,6 +181,10 @@ class ActivityPlanPage extends Component
             'porta' => $respondido ? null : $readiness->gate(),
             'leve' => $leve,
             'proposta' => $proposta,
+            'modelo' => $modelo,
+            // O que o Cerne já sabe e usa: vem da Ficha e das limitações, e se corrige lá.
+            'sobre' => $membro !== null ? $medidas->current($medidas->history($membro->id), $membro) : null,
+            'corpo' => app(PlanReviewService::class)->ownLimitations()->filter->isActive()->values(),
             'mudancas' => $mudancas,
             'sugestoesDePausa' => $pausas,
             'seriesMantidas' => $proposta !== null && $update->keptPrescription($this->goal, $leve) !== null,

@@ -3,9 +3,11 @@
 namespace App\Services\Activities;
 
 use App\Enums\BodyRegion;
+use App\Enums\BodySide;
 use App\Enums\CautionMark;
 use App\Enums\HealthActivityKind;
 use App\Enums\HealthFollowupStatus;
+use App\Enums\LimitationCare;
 use App\Enums\LimitationStatus;
 use App\Enums\MovementLoad;
 use App\Models\GymExercise;
@@ -36,7 +38,7 @@ class LimitationService
      * Quando `$origem` é um acompanhamento, a limitação nasce ligada a ele; quando é a pessoa, a origem vem em `$d` (followup_id,
      * appointment_id, exam_report_id), e pode não haver nenhuma.
      *
-     * @param  array{region: string, status: string, avoid?: list<string>, guidance?: ?string, professional?: ?string, professional_id?: ?string, informed_on?: ?string, since_year?: ?int, followup_id?: ?string, appointment_id?: ?string, exam_report_id?: ?string}  $d
+     * @param  array{region: string, status: string, avoid?: list<string>, guidance?: ?string, professional?: ?string, professional_id?: ?string, informed_on?: ?string, since_year?: ?int, followup_id?: ?string, appointment_id?: ?string, exam_report_id?: ?string, side?: ?string, relation?: ?string, care?: ?string}  $d
      */
     public function save(HealthFollowup|ProfileMember $origem, array $d, ?ProfileMember $autor, ?PhysicalLimitation $limitacao = null): PhysicalLimitation
     {
@@ -50,10 +52,14 @@ class LimitationService
             'informed_on' => ($d['informed_on'] ?? null) ?: CarbonImmutable::today()->toDateString(),
         ];
 
-        foreach (['since_year', 'followup_id', 'appointment_id', 'exam_report_id'] as $campo) {
+        foreach (['since_year', 'followup_id', 'appointment_id', 'exam_report_id', 'side', 'relation'] as $campo) {
             if (array_key_exists($campo, $d)) {
                 $dados[$campo] = $d[$campo] ?: null;
             }
+        }
+
+        if (isset($d['care'])) {
+            $dados['care'] = LimitationCare::from($d['care']);
         }
 
         if ($limitacao === null) {
@@ -67,6 +73,41 @@ class LimitationService
         $limitacao->update($dados);
 
         return $limitacao;
+    }
+
+    /**
+     * "Onde no corpo", informado ao abrir um acompanhamento: cada região vira uma limitação em investigação ligada a ele, e os programas de
+     * atividades passam a levar em conta conforme a escolha. A região que dói e a que se investiga podem ser diferentes; repetida, vale a que dói.
+     *
+     * @param  list<string>  $ondeDoi  valores de BodyRegion
+     * @param  list<string>  $investigadas  valores de BodyRegion
+     */
+    public function addBodyLocations(HealthFollowup $acompanhamento, array $ondeDoi, ?string $lado, array $investigadas, string $cuidado, ?ProfileMember $autor): void
+    {
+        $cuidado = LimitationCare::tryFrom($cuidado) ?? LimitationCare::Care;
+        $linhas = [];
+
+        foreach (['felt' => $ondeDoi, 'suspected' => $investigadas] as $relacao => $regioes) {
+            foreach ($regioes as $valor) {
+                $regiao = BodyRegion::tryFrom((string) $valor);
+
+                if ($regiao !== null && ! isset($linhas[$regiao->value])) {
+                    $linhas[$regiao->value] = [$regiao, $relacao];
+                }
+            }
+        }
+
+        foreach ($linhas as [$regiao, $relacao]) {
+            $this->save($acompanhamento, [
+                'region' => $regiao->value,
+                'status' => LimitationStatus::Investigating->value,
+                'relation' => $relacao,
+                // O lado é de onde dói; o que se investiga (a coluna, por exemplo) não tem lado.
+                'side' => $relacao === 'felt' ? BodySide::tryFrom((string) $lado)?->value : null,
+                'care' => $cuidado->value,
+                'avoid' => $cuidado === LimitationCare::Care ? array_map(fn (MovementLoad $c) => $c->value, $regiao->suggestedAvoid()) : [],
+            ], $autor);
+        }
     }
 
     public function delete(PhysicalLimitation $limitacao): void

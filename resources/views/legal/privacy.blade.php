@@ -37,7 +37,7 @@
                     <p>
                         <strong>Saúde (dado pessoal sensível):</strong> ficha de saúde (tipo sanguíneo, alergias, problemas de saúde com a situação, desde quando e de onde veio a informação, medicamentos, peso, altura e cintura com histórico), agenda de consultas e exames, itens de cuidado, check-ups e rotinas preventivas,
                         pedidos de exame, resultados de exames (valores, unidades, faixas de referência e conclusões de laudos), acompanhamentos de um problema de saúde (nome do problema, situação, anotações, nota de dor e documentos ligados), programa de atividades (orientação recebida, o que evitar,
-                        exercícios que você cadastra, presenças e nota de dor), limitações físicas, inclusive as do passado (região do corpo, situação, desde quando, o que evitar, orientação recebida, profissional e o que ele respondeu sobre exercícios, esportes e corrida),
+                        exercícios que você cadastra, presenças e nota de dor), limitações físicas, inclusive as do passado e o desconforto que você sente sem avaliação de um profissional (região do corpo, lado, se é onde dói ou o que está sendo investigado, situação, desde quando, se os programas de atividades devem cuidar ou só observar, o que evitar, orientação recebida, profissional e o que ele respondeu sobre exercícios, esportes e corrida),
                         a lista dos seus médicos e profissionais, o diário e os programas de atividades físicas e os treinos de academia.
                         Só são tratados com o seu <strong>consentimento específico e destacado</strong>, pedido antes de você abrir a área de Saúde. Base legal: consentimento (LGPD, art. 11, I).
                         Você pode revogá-lo a qualquer momento em Minha conta.
@@ -69,6 +69,10 @@
                     <p>
                         <strong>Prontidão e plano da semana (dado de saúde):</strong> as suas respostas a perguntas sobre coração, pressão, dor no peito, tontura, falta de ar, remédios, ossos e articulações, se você tem liberação médica e, tendo, quem liberou e quando; o objetivo, os dias e os tipos de aeróbico do plano, os minutos planejados e o que a atualização mudou no seu treino. Só você vê. Servem para decidir se o plano e o programa de corrida podem progredir e para montar a sua semana.
                         O Cerne guarda o que você informa e não confere a liberação. Com alguma resposta afirmativa e sem liberação, o plano fica leve, sem aumento, e o programa de corrida não começa nem avança: você muda isso atualizando as respostas. O plano é montado por regras fixas, sem inteligência artificial, não é prescrição, e nada muda no seu treino sem a sua aprovação. Você pode desfazer a atualização. Base legal: consentimento (LGPD, art. 11, I).
+                    </p>
+                    <p>
+                        <strong>O que você quer fazer e como quer a semana (dado de saúde):</strong> as atividades que você quer voltar, começar ou fazer no futuro (qual, quantas vezes, duração, quando começar, o motivo e o histórico que você contar), a liberação que você informar (de quem e quando), o tempo de cada dia de academia, a divisão dos treinos, o nível, onde você treina e os exercícios que não quer fazer. Só você vê. Servem para montar a sua semana e o seu treino, por regras fixas, e para mostrar onde cada atividade caberia.
+                        Nada entra na semana sem você aceitar, e o Cerne não confere a liberação informada. Base legal: consentimento (LGPD, art. 11, I).
                     </p>
                     <p>
                         <strong>Médicos e profissionais:</strong> a lista guarda o que você escolher informar sobre cada um (nome, especialidade, registro profissional, local, endereço, telefone e observações) e quem ele atende, para você usar de novo em consultas, exames e acompanhamentos.
@@ -110,7 +114,7 @@
                 <h2 class="{{ $h2 }}">4. Quem da equipe do Cerne pode ver os seus dados</h2>
                 <p class="mt-2">
                     O acesso da equipe a uma conta acontece só para dar suporte, com um motivo escrito, e cada acesso fica registrado (quem, quando e por quê). Você pode ver esses acessos na cópia dos seus dados.
-                    Os campos mais sensíveis ficam cifrados no banco de dados: CPF/CNPJ, telefone, agência e número de conta, anotações, nome do segurado, os textos da ficha, as medidas do corpo, a meta de peso, as respostas de prontidão e quem deu a liberação, os textos da agenda de saúde, dos check-ups, dos pedidos e resultados de exames, dos acompanhamentos, do programa de atividades, das limitações físicas e da lista de médicos e profissionais, os seus objetivos de atividade, o nome das atividades que você criar e as observações do diário, os textos dos avisos e os dados lidos dos documentos que você importa.
+                    Os campos mais sensíveis ficam cifrados no banco de dados: CPF/CNPJ, telefone, agência e número de conta, anotações, nome do segurado, os textos da ficha, as medidas do corpo, a meta de peso, as respostas de prontidão e quem deu a liberação, o motivo, o histórico e a liberação das atividades que você quer fazer, os exercícios que não quer, os textos da agenda de saúde, dos check-ups, dos pedidos e resultados de exames, dos acompanhamentos, do programa de atividades, das limitações físicas e da lista de médicos e profissionais, os seus objetivos de atividade, o nome das atividades que você criar e as observações do diário, os textos dos avisos e os dados lidos dos documentos que você importa.
                 </p>
             </section>
 
@@ -158,7 +162,7 @@
                 <p class="mt-2">
                     Na saúde, a marca de privado dos lançamentos não se aplica: a ficha, a agenda, os itens de cuidado, os check-ups, os pedidos e resultados de exames, os acompanhamentos, o programa de atividades e as limitações físicas de cada um são vistos pelos dois, e a lista de médicos e profissionais mostra a cada um os que atendem qualquer um dos dois.
                     <strong>Peso, altura e cintura são a exceção:</strong> cada um vê as suas medidas, e o outro só as vê se a pessoa ligar o compartilhamento.
-                    Os treinos de academia (exercícios, cargas, séries e histórico), o perfil e o diário de atividades, a meta de peso, as respostas de prontidão, o plano da semana, o programa de caminhada e corrida e as mudanças feitas no treino são só de quem os registrou. Se você ligar uma fase da sua academia a um acompanhamento, quem vê o acompanhamento vê a presença do treino, e não as cargas nem as séries.
+                    Os treinos de academia (exercícios, cargas, séries e histórico), o perfil e o diário de atividades, a meta de peso, as respostas de prontidão, o plano da semana, o que a pessoa quer fazer, as preferências da semana e da academia, o programa de caminhada e corrida e as mudanças feitas no treino são só de quem os registrou. Se você ligar uma fase da sua academia a um acompanhamento, quem vê o acompanhamento vê a presença do treino, e não as cargas nem as séries.
                     Os lembretes de consultas, de itens de cuidado e de check-ups vão para os dois, desde que cada um tenha dado o consentimento de saúde.
                 </p>
             </section>
@@ -203,7 +207,7 @@
                 <div class="mt-2 space-y-3">
                     <p>
                         Em qualquer perfil, você pode convidar alguém (um filho, um irmão, um cuidador) para acompanhar a <strong>sua própria</strong> saúde, as <strong>suas próprias</strong> finanças ou as duas coisas. Isso não exige assinatura, nem de quem convida nem de quem aceita.
-                        Na saúde, a pessoa convidada vê a sua ficha, a sua agenda, os seus itens de cuidado, check-ups, pedidos e resultados de exames, acompanhamentos, programa de atividades, limitações físicas, os médicos e profissionais que atendem você e os documentos de saúde que forem seus, com acesso de leitura ou de edição, como você escolher, e vale o consentimento de saúde que você deu para si mesmo. As suas medidas do corpo só entram se você ligar o compartilhamento. Os seus treinos de academia, o seu diário de atividades, a sua meta de peso, as respostas de prontidão, o plano da semana e o seu programa de caminhada e corrida não entram.
+                        Na saúde, a pessoa convidada vê a sua ficha, a sua agenda, os seus itens de cuidado, check-ups, pedidos e resultados de exames, acompanhamentos, programa de atividades, limitações físicas, os médicos e profissionais que atendem você e os documentos de saúde que forem seus, com acesso de leitura ou de edição, como você escolher, e vale o consentimento de saúde que você deu para si mesmo. As suas medidas do corpo só entram se você ligar o compartilhamento. Os seus treinos de academia, o seu diário de atividades, a sua meta de peso, as respostas de prontidão, o plano da semana, o que você quer fazer, as suas preferências de treino e o seu programa de caminhada e corrida não entram.
                     </p>
                     <p>
                         <strong>Finanças são sempre somente leitura.</strong> Quem acompanha as suas finanças vê contas, cartões, lançamentos, contas a vencer e atrasadas, investimentos, dívidas, seguros e metas, e não altera nada.

@@ -217,7 +217,7 @@ continua). Regras que não se quebram:
 
 ### Privacidade e LGPD
 
-Texto da política em `/privacidade` (versão `terms_version` e `health_consent_version` de 2026-11-29; o aviso de rascunho saiu da política e dos Termos de Uso por decisão do dono, **mas o texto ainda não passou por advogado**), plano de incidente em `INCIDENTES.md`. **Política e recurso andam juntos: quem passa a mandar dado a um terceiro novo (nova leitura por IA, novo operador) atualiza as seções 2, 3 e 13 da política e sobe a versão.** Regras que não se quebram:
+Texto da política em `/privacidade` (versão `terms_version` e `health_consent_version` de 2026-11-30; o aviso de rascunho saiu da política e dos Termos de Uso por decisão do dono, **mas o texto ainda não passou por advogado**), plano de incidente em `INCIDENTES.md`. **Política e recurso andam juntos: quem passa a mandar dado a um terceiro novo (nova leitura por IA, novo operador) atualiza as seções 2, 3 e 13 da política e sobe a versão.** Regras que não se quebram:
 
 - **Aceite versionado** (`config cerne.legal.terms_version`, `RequiresCurrentTerms`, grupo `termos` de toda rota autenticada): mudar o texto dos Termos ou da
   Política exige subir a versão, e todo mundo aceita de novo no próximo acesso. Todo caminho que cria conta grava `terms_accepted_at` **e** `terms_version`.
@@ -724,6 +724,21 @@ Decisões do dono em 2026-11-26. Regras:
 - **Atualizar mantém os exercícios e o histórico.** Aplica só o aprovado: dias da academia, séries/repetições/descanso do objetivo perder peso (pela MESMA regra do treino automático,
   nunca no que o profissional indicou) e pausas por limitação (`PlanReviewService`, ação `skip` para o que não foi marcado). Tudo vira `gym_plan_adjustments` com `activity_plan_id`
   (kind `reps` para séries) e **desfazer** devolve ao que era antes da PRIMEIRA atualização. Refazer o plano nunca solta o que foi pausado.
+
+### A semana montada a partir do que a pessoa quer (etapa 1 do redesenho, 2026-11-30)
+
+Telas em `/saude/atividades/plano` (quadros `ActivityWishes` e `WeekPreferences`), `WeekPlannerService`, `WeekModelService`, `ActivityWishService`, `GymDraftService`, `SessionGuide`. Testes: `WeekBuilderTest`. Decisões do dono: montagem por **regras fixas** (sem IA);
+atividade com dor em investigação **aguarda o profissional**. Regras:
+
+- **Onde no corpo** é uma limitação (`PhysicalLimitation` com `side`, `relation` dói/investigada e `care` cuidar/só observar), não um segundo cadastro: o acompanhamento pergunta ao ser criado (`LimitationService::addBodyLocations`). **"Só observar" não pausa nada**
+  (`PlanReviewService::considered` usa `changesActivities()`). `LimitationStatus::SelfReported` ("Sinto, sem avaliação"): com cuidar, sugere pausar (nunca trocar) e, se pede evitar impacto, recomenda aguardar antes de correr.
+- **O que quero fazer** (`activity_wishes`, só o dono): quando começar é calculado (`readiness`: já, liberação informada, data, semanas cumpridas, a pedido). **Chegar a hora não põe na semana; quem põe é a pessoa** (`started_on`). Corrida só pelo programa próprio.
+  A lista e a semana usam a MESMA conta de onde caberia (`placePending`/`takenDays`); o aeróbico do plano não conta como dia ocupado, ele se ajusta. Atividade que o `SessionGuide` não conhece só reserva horário.
+- **O motor não completa "minutos que faltam" e pronto**: atividades aceitas entram sempre (com dose de entrada que sobe por semana) e o aeróbico do plano só completa o que sobra, dentro do tempo de cada dia (`minutesFor` menos a estimativa do treino), em blocos de no
+  mínimo `PlanRules::MIN_BLOCK`. Quem parte do zero começa em `START_MINUTES`. Já aconteceu: quem passava de 150 min com esporte recebia zero sessões, e quem partia do zero recebia sessões de 2 min.
+- **Treino com a divisão da pessoa** (`GymGeneratorInput::split/workoutMinutes/absEvery/cardio`): o tempo de cada dia define quantos exercícios; o treino de pernas sai da véspera do esporte; os exercícios atuais têm preferência; o rascunho é gerado de novo no servidor ao salvar.
+- Quadros filhos numa página que se atualiza precisam de `key` fixa (sem ela o filho era recriado e perdia o estado).
+- **Etapa 2 (ainda não feita)**: confirmação do dia com dor por região, resumo semanal, sugestões de ajuste e revisão do mês.
 
 ### Revisão das regras por um profissional de educação física
 

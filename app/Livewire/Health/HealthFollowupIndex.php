@@ -2,7 +2,11 @@
 
 namespace App\Livewire\Health;
 
+use App\Enums\BodyRegion;
+use App\Enums\BodySide;
 use App\Enums\HealthFollowupStatus;
+use App\Enums\LimitationCare;
+use App\Services\Activities\LimitationService;
 use App\Livewire\Concerns\RequiresActiveProfile;
 use App\Livewire\Concerns\RequiresPersonalHealth;
 use App\Models\HealthAppointment;
@@ -35,6 +39,16 @@ class HealthFollowupIndex extends Component
     public string $startedOn = '';
     public string $appointmentId = '';
 
+    /** @var list<string> onde a pessoa sente (BodyRegion) */
+    public array $bodyFelt = [];
+
+    public string $bodySide = '';
+
+    /** @var list<string> o que está sendo investigado, que pode ser outra região */
+    public array $bodySuspected = [];
+
+    public string $bodyCare = 'care';
+
     public function mount(): void
     {
         $this->redirectOrAbortWithoutProfile();
@@ -54,7 +68,7 @@ class HealthFollowupIndex extends Component
 
     public function newFollowup(): void
     {
-        $this->reset('title', 'status', 'appointmentId');
+        $this->reset('title', 'status', 'appointmentId', 'bodyFelt', 'bodySide', 'bodySuspected', 'bodyCare');
         $this->resetErrorBag();
         $this->memberId = (string) $this->membros()->first()?->id;
         $this->startedOn = CarbonImmutable::today()->toDateString();
@@ -66,7 +80,7 @@ class HealthFollowupIndex extends Component
         $this->appointmentId = '';
     }
 
-    public function save(HealthFollowupService $service): void
+    public function save(HealthFollowupService $service, LimitationService $limitations): void
     {
         $this->validate([
             'memberId' => ['required', 'string'],
@@ -74,7 +88,13 @@ class HealthFollowupIndex extends Component
             'status' => ['required', Rule::enum(HealthFollowupStatus::class)],
             'startedOn' => ['required', 'date', 'before_or_equal:today', 'after:1900-01-01'],
             'appointmentId' => ['nullable', 'string'],
-        ], attributes: ['memberId' => 'pessoa', 'title' => 'nome', 'status' => 'situação', 'startedOn' => 'desde quando', 'appointmentId' => 'consulta de origem']);
+            'bodyFelt' => ['array'],
+            'bodyFelt.*' => [Rule::in(BodyRegion::values())],
+            'bodySuspected' => ['array'],
+            'bodySuspected.*' => [Rule::in(BodyRegion::values())],
+            'bodySide' => ['nullable', Rule::in(['', ...BodySide::values()])],
+            'bodyCare' => ['required', Rule::in(LimitationCare::values())],
+        ], attributes: ['memberId' => 'pessoa', 'title' => 'nome', 'status' => 'situação', 'startedOn' => 'desde quando', 'appointmentId' => 'consulta de origem', 'bodySide' => 'lado', 'bodyCare' => 'o que fazer nas atividades']);
 
         $membro = ProfileMember::query()->visibleHere()->findOrFail($this->memberId);
         $origem = $this->appointmentId !== '' ? HealthAppointment::query()->where('member_id', $membro->id)->findOrFail($this->appointmentId) : null;
@@ -82,6 +102,10 @@ class HealthFollowupIndex extends Component
         $criado = $service->create($membro, [
             'title' => $this->title, 'status' => $this->status, 'started_on' => $this->startedOn, 'appointment_id' => $origem?->id,
         ], app(ProfileContext::class)->member());
+
+        if ($criado->status !== HealthFollowupStatus::Resolved) {
+            $limitations->addBodyLocations($criado, $this->bodyFelt, $this->bodySide ?: null, $this->bodySuspected, $this->bodyCare, app(ProfileContext::class)->member());
+        }
 
         session()->flash('status', 'Acompanhamento criado.');
         $this->redirect(route('health.followups.show', $criado->id), navigate: true);
@@ -99,7 +123,12 @@ class HealthFollowupIndex extends Component
             'origens' => $this->showForm && $this->memberId !== ''
                 ? HealthAppointment::query()->where('member_id', $this->memberId)->where('scheduled_at', '>=', now()->subYears(2))->orderByDesc('scheduled_at')->limit(40)->get()
                 : collect(),
-            'consequencia' => $this->showForm ? FormConsequence::healthFollowup($this->appointmentId !== '') : [],
+            'regioes' => BodyRegion::options(),
+            'lados' => BodySide::options(),
+            'cuidados' => LimitationCare::options(),
+            'consequencia' => $this->showForm
+                ? FormConsequence::healthFollowup($this->appointmentId !== '', $this->status === HealthFollowupStatus::Resolved->value ? 0 : count(array_unique([...$this->bodyFelt, ...$this->bodySuspected])), $this->bodyCare)
+                : [],
         ]);
     }
 
