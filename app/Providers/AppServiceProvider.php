@@ -18,6 +18,10 @@ class AppServiceProvider extends ServiceProvider
         // Um contexto por requisição: é o que o escopo global de tenancy lê.
         $this->app->singleton(ProfileContext::class);
 
+        // A hospedagem recusa conexões ao banco por um instante: conectar insiste com pausas (nada foi executado ainda, então é seguro repetir).
+        $this->app->bind('db.connector.mysql', \App\Database\RetryingMySqlConnector::class);
+        $this->app->bind('db.connector.mariadb', \App\Database\RetryingMariaDbConnector::class);
+
         // O assistente conversa pela API da Anthropic; os testes trocam este cliente por um de mentira.
         $this->app->bind(\App\Services\Assistant\AssistantClient::class, \App\Services\Assistant\AnthropicAssistantClient::class);
     }

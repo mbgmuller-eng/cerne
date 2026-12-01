@@ -215,6 +215,10 @@ continua). Regras que não se quebram:
   Sai uma vez por dia (índice único); se o e-mail falha a reserva do dia é solta para a próxima rodada tentar de novo. Erro resolvido/ignorado some depois de 90 dias parado, aberto depois de 180.
 - **Tela** `/admin/erros` (`AdminErrors`, só administrador, `wire:poll.30s`): abertos, resolvidos, ignorados, busca, passo a passo e ações; o menu do administrador mostra quantos estão abertos.
 
+### Banco que recusa conexão por um instante
+
+A hospedagem compartilhada recusa conexões (`[2002] Connection refused` / `Operation not permitted`, `[1040]`, `[1203]`) e o Laravel só repete uma vez, na hora. `App\Database\RetryingMySqlConnector` (e o do MariaDB), ligados por `db.connector.*` no `AppServiceProvider`, insistem com pausas (`cerne.database_retry`: tela até ~2 s de pausa, cron ~10 s). **Só na hora de conectar** (nada executado, repetir é seguro): nunca repita consulta. Senha errada falha na hora; banco que continua fora ainda vira erro e é anotado. Teste: `DatabaseConnectionRetryTest`.
+
 ### Privacidade e LGPD
 
 Texto da política em `/privacidade` (versão `terms_version` e `health_consent_version` de 2026-11-30; o aviso de rascunho saiu da política e dos Termos de Uso por decisão do dono, **mas o texto ainda não passou por advogado**), plano de incidente em `INCIDENTES.md`. **Política e recurso andam juntos: quem passa a mandar dado a um terceiro novo (nova leitura por IA, novo operador) atualiza as seções 2, 3 e 13 da política e sobe a versão.** Regras que não se quebram:
@@ -676,6 +680,7 @@ Telas em `/saude/exames` (`App\Livewire\Health\Exams`), serviços `HealthExamSer
 - A situação por extenso e o "já dá para guardar" são calculados (`App\Support\Health\ExamForecast`), nunca gravados.
 - **O aviso sai só no dia previsto** (data de hoje ou passada informada na tela não gera aviso, e a tela diz isso), para quem recebe o lembrete das consultas da pessoa, uma vez por compromisso e data.
 - No pedido, "Selecionar todos" marca só o que espera data.
+- **"Já guardei o resultado"** (`LinksStoredResult`, só no exame **sem pedido**): a pessoa escolhe o resultado salvo (os de data mais próxima primeiro, **nada vem escolhido**; o mesmo laudo pode valer para dois compromissos) ou só para de esperar (`result_closed`). Nada é criado nem copiado, e "Voltar a esperar o resultado" desfaz. Desfazer a confirmação apaga também essa escolha.
 
 ### Botões de ação (`<x-acao>`)
 

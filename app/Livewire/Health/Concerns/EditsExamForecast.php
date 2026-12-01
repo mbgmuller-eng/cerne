@@ -39,6 +39,12 @@ trait EditsExamForecast
     public function openForecast(string $appointmentId, bool $editando = true): void
     {
         $this->closeForecast();
+
+        // Um painel por vez: abrir a data do resultado fecha o "Já guardei".
+        if (method_exists($this, 'closeStored')) {
+            $this->closeStored();
+        }
+
         $consulta = $this->forecastAppointment($appointmentId)->load('examItems');
         $service = app(HealthExamForecastService::class);
 

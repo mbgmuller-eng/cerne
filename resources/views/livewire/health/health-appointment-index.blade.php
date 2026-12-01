@@ -215,6 +215,10 @@
                             @include('livewire.health.partials.exam-forecast', ['painel' => $painelDoResultado])
                         @endif
 
+                        @if ($painelDoGuardado !== null && $painelDoGuardado['consulta']->id === $consulta->id)
+                            @include('livewire.health.partials.stored-result', ['painel' => $painelDoGuardado])
+                        @endif
+
                         <x-acoes rodape>
                             <x-acao data-write wire:click="editAppointment('{{ $consulta->id }}')">Editar</x-acao>
                             @if ($previsao->asks($consulta))
@@ -224,7 +228,13 @@
                                 @unless ($previsao->hasOrder($consulta))
                                     <x-acao tipo="confirmar" icone="enviar" data-write :href="route('health.exams.index', ['compromisso' => $consulta->id])" wire:navigate>Enviar laudo</x-acao>
                                     <x-acao data-write :href="route('health.exams.manual', ['compromisso' => $consulta->id])" wire:navigate>Digitar resultado</x-acao>
+                                    @if ($storedFor !== $consulta->id)
+                                        <x-acao tipo="confirmar" data-write wire:click="openStored('{{ $consulta->id }}')">Já guardei o resultado</x-acao>
+                                    @endif
                                 @endunless
+                            @endif
+                            @if ($previsao->canReopen($consulta))
+                                <x-acao tipo="desfazer" data-write wire:click="reopenResult('{{ $consulta->id }}')" wire:confirm="Voltar a esperar o resultado deste exame? O resultado guardado continua em Exames.">Voltar a esperar o resultado</x-acao>
                             @endif
                             @foreach ($consulta->examItems->pluck('request_id')->unique() as $pedidoDoExame)
                                 <x-acao icone="abrir" :href="route('health.exams.show', $pedidoDoExame)" wire:navigate>Abrir pedido</x-acao>

@@ -30,7 +30,7 @@ use Livewire\Component;
 #[Layout('components.layouts.app')]
 class HealthAppointmentIndex extends Component
 {
-    use \App\Livewire\Health\Concerns\EditsExamForecast, \App\Livewire\Health\Concerns\PicksHealthProfessional, HasCalendar, RequiresActiveProfile, RequiresPersonalHealth;
+    use \App\Livewire\Health\Concerns\EditsExamForecast, \App\Livewire\Health\Concerns\LinksStoredResult, \App\Livewire\Health\Concerns\PicksHealthProfessional, HasCalendar, RequiresActiveProfile, RequiresPersonalHealth;
 
     public bool $showForm = false;
     public ?string $editingId = null;
@@ -394,6 +394,7 @@ class HealthAppointmentIndex extends Component
 
         // Só depois de confirmado é que se sabe quando sai o resultado: a pergunta abre na hora (e pode ficar para depois).
         $this->closeForecast();
+        $this->closeStored();
 
         if ($consulta->status === \App\Enums\HealthAppointmentStatus::Done) {
             $this->openForecast($consulta->id, false);
@@ -459,6 +460,7 @@ class HealthAppointmentIndex extends Component
             'past' => HealthAppointment::query()->where('profile_id', $profileId)->past()->with(['member', 'createdByUser', 'statusBy', 'routine', 'followups', 'examItems'])->get(),
             'previsao' => app(\App\Services\HealthExamForecastService::class),
             'painelDoResultado' => $this->forecastPanel(),
+            'painelDoGuardado' => $this->storedPanel(),
             'pedidosSemData' => \App\Models\HealthExamRequest::query()->open()->with(['member', 'items.appointment'])->orderBy('requested_on')->get(),
             'campoProfissional' => $this->showForm && $this->kind === 'consultation' ? $this->professionalField((string) $this->memberId, $this->professionalName) : null,
             'rotinasDaPessoa' => $this->showForm && $this->memberId ? \App\Models\HealthRoutine::query()->where('member_id', $this->memberId)->get() : collect(),

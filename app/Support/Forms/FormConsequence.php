@@ -454,6 +454,23 @@ final class FormConsequence
         return $linhas;
     }
 
+    /**
+     * "Já guardei o resultado". `$escolha` é nulo enquanto nada foi escolhido; 'none' é só parar de esperar.
+     *
+     * @return list<string>
+     */
+    public static function examStored(?string $escolha): array
+    {
+        return match (true) {
+            $escolha === null || $escolha === '' => [],
+            $escolha === 'none' => [
+                'O compromisso para de esperar o resultado, e não haverá aviso.',
+                'Nenhum resultado é criado: a comparação usa só o que está guardado em Exames.',
+            ],
+            default => ['O compromisso fica ligado a este resultado e para de esperar. Nada é copiado nem duplicado.'],
+        };
+    }
+
     /** @return list<string> */
     public static function examReading(): array
     {

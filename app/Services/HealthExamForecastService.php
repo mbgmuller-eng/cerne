@@ -50,7 +50,69 @@ class HealthExamForecastService
             return false;
         }
 
-        return $this->hasOrder($consulta) ? $this->openItems($consulta)->isNotEmpty() : $consulta->result_report_id === null;
+        return $this->hasOrder($consulta) ? $this->openItems($consulta)->isNotEmpty() : ! $this->stored($consulta);
+    }
+
+    /** O compromisso sem pedido já tem o resultado: ligado a um guardado, ou a pessoa disse que já guardou. */
+    public function stored(HealthAppointment $consulta): bool
+    {
+        return $consulta->result_report_id !== null || $consulta->result_closed;
+    }
+
+    /** Dá para voltar a esperar: exame sem pedido, feito, que deixou de esperar o resultado. */
+    public function canReopen(HealthAppointment $consulta): bool
+    {
+        return $consulta->kind === HealthAppointmentKind::Exam && $consulta->status === HealthAppointmentStatus::Done
+            && ! $this->hasOrder($consulta) && $this->stored($consulta);
+    }
+
+    /**
+     * Os resultados já guardados da pessoa que podem ser o deste compromisso, os de data mais próxima do exame primeiro. Um mesmo laudo pode valer
+     * para dois compromissos (dois exames anotados em separado que saíram no mesmo papel). Nada é ligado sem a pessoa escolher.
+     *
+     * @return Collection<int, HealthExamReport>
+     */
+    public function storedCandidates(HealthAppointment $consulta): Collection
+    {
+        $dia = $consulta->scheduled_at->startOfDay();
+
+        return HealthExamReport::query()->where('member_id', $consulta->member_id)->with('values')->orderByDesc('performed_on')->limit(200)->get()
+            ->sortBy(fn (HealthExamReport $r) => abs($dia->diffInDays($r->performed_on->startOfDay())))
+            ->take(20)
+            ->values();
+    }
+
+    /** "Já guardei o resultado": liga o resultado escolhido ou, sem ele, só deixa de esperar. Nada é criado nem copiado. */
+    public function markStored(HealthAppointment $consulta, ?HealthExamReport $laudo): void
+    {
+        $consulta->load('examItems');
+
+        if ($this->hasOrder($consulta) || ! $this->asks($consulta)) {
+            throw new InvalidArgumentException('Este compromisso não está esperando um resultado.');
+        }
+
+        if ($laudo !== null && $laudo->member_id !== $consulta->member_id) {
+            throw new InvalidArgumentException('Este resultado é de outra pessoa.');
+        }
+
+        $consulta->update([
+            'result_report_id' => $laudo?->id,
+            'result_closed' => $laudo === null,
+            'result_expected_on' => null,
+            'result_ready' => false,
+        ]);
+    }
+
+    /** Escolha errada: o compromisso volta a esperar. O resultado guardado não é mexido. */
+    public function reopen(HealthAppointment $consulta): void
+    {
+        $consulta->load('examItems');
+
+        if (! $this->canReopen($consulta)) {
+            throw new InvalidArgumentException('Este compromisso não tem resultado para reabrir.');
+        }
+
+        $consulta->update(['result_report_id' => null, 'result_closed' => false]);
     }
 
     /** Uma linha sobre o resultado, para a Agenda. Nulo quando não há o que dizer (consulta, ou exame que não foi feito). */
@@ -61,7 +123,7 @@ class HealthExamForecastService
         }
 
         if (! $this->hasOrder($consulta)) {
-            return $consulta->result_report_id !== null
+            return $this->stored($consulta)
                 ? 'Resultado guardado'
                 : ExamForecast::label($consulta->result_expected_on, $consulta->result_ready);
         }
@@ -167,8 +229,8 @@ class HealthExamForecastService
     /** A confirmação foi desfeita (ou virou "não realizada"): o que se sabia sobre o resultado deixa de valer. */
     public function clear(HealthAppointment $consulta): void
     {
-        if ($consulta->result_expected_on !== null || $consulta->result_ready) {
-            $consulta->update(['result_expected_on' => null, 'result_ready' => false]);
+        if ($consulta->result_expected_on !== null || $consulta->result_ready || $this->stored($consulta)) {
+            $consulta->update(['result_expected_on' => null, 'result_ready' => false, 'result_closed' => false, 'result_report_id' => null]);
         }
 
         $consulta->examItems()->whereNull('report_id')
@@ -214,7 +276,7 @@ class HealthExamForecastService
             ->map(fn (Collection $exames) => [$exames->first()->appointment, $exames->count()]);
 
         $semPedido = HealthAppointment::query()->withoutGlobalScopes()
-            ->whereNull('result_report_id')->where('result_ready', false)->whereDate('result_expected_on', $hoje)
+            ->whereNull('result_report_id')->where('result_closed', false)->where('result_ready', false)->whereDate('result_expected_on', $hoje)
             ->get()
             ->keyBy('id')
             ->map(fn (HealthAppointment $c) => [$c, 0]);

@@ -307,4 +307,18 @@ return [
         'report_to' => array_filter(array_map('trim', explode(',', (string) env('ERROR_REPORT_EMAILS', '')))),
     ],
 
+    /*
+    |---------------------------------------------------------------------------
+    | Insistência ao conectar no banco
+    |---------------------------------------------------------------------------
+    | A hospedagem compartilhada recusa conexões por um instante (App\Database\RetriesTransientConnection). Cada número é a pausa antes de uma
+    | nova tentativa; o orçamento encerra a insistência quando a própria espera de conexão já demorou. Nas telas a espera é curta, para não
+    | prender os processos da hospedagem; no cron há mais folga (a rodada seguinte só vem um minuto depois).
+    */
+
+    'database_retry' => [
+        'web' => ['delays_ms' => [200, 600, 1200], 'budget_seconds' => 5],
+        'console' => ['delays_ms' => [500, 1500, 3000, 5000], 'budget_seconds' => 20],
+    ],
+
 ];

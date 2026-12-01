@@ -328,6 +328,100 @@ class HealthExamForecastTest extends TestCase
         $this->assertSame($consulta->id, Document::query()->sole()->health_appointment_id);
     }
 
+    // --- "Já guardei o resultado" ---------------------------------------------------------------
+
+    public function test_ja_guardei_liga_o_resultado_escolhido_sem_criar_outro_e_da_para_voltar_atras(): void
+    {
+        $laudo = fn (string $data, string $nome) => app(HealthExamResultService::class)->save($this->membroAna, null, ['kind' => 'report', 'performed_on' => $data, 'exam_name' => $nome, 'conclusion' => 'Ok.'], [], null);
+        $antigo = $laudo('2025-03-10', 'Raio X antigo');
+        $certo = $laudo('2026-11-30', 'Ecografia guardada antes');
+        $consulta = $this->exameDaAgenda();
+        $this->confirmar($consulta);
+
+        $tela = Livewire::test(HealthAppointmentIndex::class)
+            ->assertSee('Feito, sem data do resultado')
+            ->assertSee('Já guardei o resultado')
+            ->call('openStored', $consulta->id)
+            ->assertSee('Qual resultado é deste exame?')
+            ->assertSet('storedChoice', '');
+
+        // O de data mais próxima do exame vem primeiro, e "só parar de esperar" por último.
+        $posicoes = array_map(fn (string $t) => mb_strpos($tela->html(), $t), ['Ecografia guardada antes', 'Raio X antigo', 'Não ligar a nenhum']);
+        $this->assertNotContains(false, $posicoes);
+        $this->assertSame($posicoes, collect($posicoes)->sort()->values()->all());
+
+        // Nada vem escolhido: salvar sem escolher não grava.
+        $tela->call('saveStored')->assertHasErrors('stored')
+            ->set('storedChoice', $certo->id)
+            ->assertSee('Nada é copiado nem duplicado.')
+            ->call('saveStored')->assertHasNoErrors()
+            ->assertSet('storedFor', null)
+            ->assertSee('Resultado guardado')
+            ->assertDontSee('Já guardei o resultado')
+            ->assertDontSee('Digitar resultado');
+
+        $this->assertSame([$certo->id, false], [$consulta->fresh()->result_report_id, $consulta->fresh()->result_closed]);
+        $this->assertSame(2, HealthExamReport::query()->count());
+
+        $tela->call('reopenResult', $consulta->id)->assertSee('Já guardei o resultado')->assertSee('Feito, sem data do resultado');
+        $this->assertNull($consulta->fresh()->result_report_id);
+        $this->assertNotNull($certo->fresh(), 'o resultado guardado não é mexido');
+        $this->assertNotNull($antigo->fresh());
+    }
+
+    public function test_parar_de_esperar_sem_ligar_nao_cria_resultado_nem_avisa(): void
+    {
+        $consulta = $this->exameDaAgenda();
+        $this->confirmar($consulta);
+        app(HealthExamForecastService::class)->save($consulta, 'same', '2026-12-08');
+
+        Livewire::test(HealthAppointmentIndex::class)->call('openStored', $consulta->id)
+            ->assertSee('Não há resultado guardado desta pessoa no Cerne.')
+            ->set('storedChoice', 'none')
+            ->assertSee('O compromisso para de esperar o resultado, e não haverá aviso.')
+            ->call('saveStored')->assertHasNoErrors()
+            ->assertSee('Resultado guardado')
+            ->assertSee('Voltar a esperar o resultado');
+
+        $consulta->refresh();
+        $this->assertSame([true, null, null], [$consulta->result_closed, $consulta->result_report_id, $consulta->result_expected_on]);
+        $this->assertSame(0, HealthExamReport::query()->count());
+
+        $this->travelTo(CarbonImmutable::parse('2026-12-08 03:35'));
+        app(ProfileContext::class)->clear();
+        $this->assertSame(0, app(HealthExamForecastService::class)->notifyExpected());
+
+        // Desfazer a confirmação também apaga a escolha.
+        $this->entrarComoAna();
+        app(HealthAppointmentService::class)->setStatus($consulta, HealthAppointmentStatus::Scheduled, $this->ana);
+        $this->assertFalse($consulta->fresh()->result_closed);
+    }
+
+    public function test_ja_guardei_recusa_resultado_de_outra_pessoa_e_exame_de_pedido(): void
+    {
+        $membroJoao = ProfileMember::query()->where('user_id', $this->joao->id)->sole();
+        $doJoao = app(HealthExamResultService::class)->save($membroJoao, null, ['kind' => 'report', 'performed_on' => '2026-11-30', 'exam_name' => 'Ecografia do João', 'conclusion' => 'Ok.'], [], null);
+        $consulta = $this->exameDaAgenda();
+        $this->confirmar($consulta);
+
+        Livewire::test(HealthAppointmentIndex::class)->call('openStored', $consulta->id)->assertDontSee('Ecografia do João');
+
+        try {
+            app(HealthExamForecastService::class)->markStored($consulta, $doJoao);
+            $this->fail('resultado de outra pessoa');
+        } catch (InvalidArgumentException) {
+            $this->assertNull($consulta->fresh()->result_report_id);
+        }
+
+        [, $doPedido] = $this->pedidoFeitoOntem(['TSH']);
+        $this->confirmar($doPedido);
+
+        Livewire::test(HealthAppointmentIndex::class)->call('openStored', $doPedido->id)->assertSet('storedFor', null);
+
+        $this->expectException(InvalidArgumentException::class);
+        app(HealthExamForecastService::class)->markStored($doPedido, null);
+    }
+
     // --- Aviso no dia previsto ------------------------------------------------------------------
 
     public function test_no_dia_previsto_o_aviso_sai_uma_vez_por_compromisso_pela_rotina_da_agenda(): void
