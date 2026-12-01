@@ -293,6 +293,7 @@
             'items' => [
                 ['admin.users', 'Contas e perfis', 'admin', null, null],
                 ['admin.errors', 'Erros', 'alert', $errosAbertos > 0 ? $errosAbertos : null, 'erro'],
+                ['admin.push', 'Avisos', 'bell', null, null],
                 ['admin.access-log', 'Acessos', 'lock', null, null],
                 ['admin.incidents', 'Incidentes', 'shield', null, null],
                 ['admin.rules', 'Revisão das regras', 'dumbbell', null, null],
@@ -386,6 +387,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="vapid-public-key" content="{{ config('webpush.vapid.public_key') }}">
+    {{-- Para o push.js: de quem é o aparelho e se a pessoa quer push. Quem se passa por outra pessoa ("Entrar como") não vê: o aparelho é do administrador. --}}
+    @auth
+        @unless (session()->has('impersonator_id'))
+            <meta name="push-user" content="{{ auth()->id() }}">
+            <meta name="push-wanted" content="{{ auth()->user()->notify_push_enabled ? '1' : '0' }}">
+        @endunless
+    @endauth
     <title>{{ $title ?? 'Cerne' }}</title>
 
     {{-- PWA --}}
@@ -696,6 +704,10 @@
                         @if ($errosAbertos > 0)
                             <span class="badge ml-auto bg-red-50 text-red-800 ring-1 ring-red-200 dark:bg-red-500/10 dark:text-red-300 dark:ring-red-500/20">{{ $errosAbertos }}</span>
                         @endif
+                    </a>
+                    <a href="{{ route('admin.push') }}" title="Avisos" @class(['nav-item', 'nav-item-active' => request()->routeIs('admin.push')])>
+                        <x-nav-icon name="bell" />
+                        <span class="lateral-texto">Avisos</span>
                     </a>
                     <a href="{{ route('admin.access-log') }}" title="Acessos" @class(['nav-item', 'nav-item-active' => request()->routeIs('admin.access-log')])>
                         <x-nav-icon name="lock" />

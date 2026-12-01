@@ -204,6 +204,8 @@ Route::middleware(['auth', 'verified', 'termos', 'dois-passos', 'cuidado'])->gro
     Route::get('/assinatura', SubscriptionIndex::class)->name('subscription.index');
     Route::post('/preferencias/tema', [ThemePreferenceController::class, 'store'])->name('theme.update');
     Route::post('/preferencias/push', [PushSubscriptionController::class, 'store'])->name('push.subscribe');
+    Route::delete('/preferencias/push', [PushSubscriptionController::class, 'destroy'])->name('push.unsubscribe');
+    Route::post('/preferencias/push/teste', [PushSubscriptionController::class, 'test'])->middleware('throttle:6,1')->name('push.test');
 
     // "Entrar como" começa dentro do componente Livewire (AdminUsers::
     // entrarComo, Auth::login direto); só o "voltar" precisa de rota —
@@ -338,6 +340,7 @@ Route::middleware(['auth', 'verified', 'termos', 'dois-passos', 'cuidado'])->gro
         Route::get('/admin/seguradoras', AdminInsurers::class)->name('admin.insurers');
         Route::get('/admin/exercicios', AdminExercises::class)->name('admin.exercises');
         Route::get('/admin/erros', \App\Livewire\Admin\AdminErrors::class)->name('admin.errors');
+        Route::get('/admin/avisos', \App\Livewire\Admin\AdminPush::class)->name('admin.push');
         Route::get('/admin/acessos', \App\Livewire\Admin\AdminAccessLog::class)->name('admin.access-log');
         Route::get('/admin/incidentes', \App\Livewire\Admin\AdminIncidents::class)->name('admin.incidents');
         Route::get('/admin/regras', \App\Livewire\Admin\AdminRules::class)->name('admin.rules');

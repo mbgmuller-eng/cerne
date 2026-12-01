@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Models\HealthAppointment;
 use App\Support\CareLinks;
+use App\Notifications\Concerns\DeliversInTheMorning;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -17,7 +18,7 @@ use NotificationChannels\WebPush\WebPushMessage;
  */
 class HealthExamResultDue extends Notification implements ShouldBeEncrypted, ShouldQueue
 {
-    use Queueable;
+    use DeliversInTheMorning, Queueable;
 
     public const HEADING = 'Resultado de exame previsto para hoje';
 

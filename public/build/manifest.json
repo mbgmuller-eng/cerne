@@ -60,7 +60,7 @@
     "src": "_inter-700-normal-Yt3aPRUw.woff2"
   },
   "resources/css/app.css": {
-    "file": "assets/app-CwzZBcrD.css",
+    "file": "assets/app-ClJ0aj71.css",
     "name": "app",
     "names": [
       "app.css"
@@ -81,7 +81,7 @@
     "isEntry": true
   },
   "resources/js/push.js": {
-    "file": "assets/push-YAqYcvaz.js",
+    "file": "assets/push-IBHN3o1H.js",
     "name": "push",
     "src": "resources/js/push.js",
     "isEntry": true

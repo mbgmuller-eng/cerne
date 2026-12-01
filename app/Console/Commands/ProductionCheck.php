@@ -254,7 +254,8 @@ class ProductionCheck extends Command
     {
         try {
             $presos = DB::table('jobs')
-                ->where('created_at', '<', now()->subHours(2)->timestamp)
+                // Só o que já devia ter rodado: o aviso de rotina espera a janela de entrega e fica na fila de propósito (available_at no futuro).
+                ->where('available_at', '<', now()->subHours(2)->timestamp)
                 ->count();
 
             return $presos === 0;

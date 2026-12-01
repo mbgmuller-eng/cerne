@@ -27,30 +27,52 @@ class NotificationPreferencesTest extends TestCase
         self::assertFalse($titular->fresh()->notify_email_enabled);
     }
 
-    public function test_desligar_push_persiste_na_hora(): void
+    /**
+     * O interruptor de push saiu de Minha conta: o estado é o do aparelho de verdade (resources/js/push.js), escrito na tela. A flag só liga
+     * quando o navegador confirma a inscrição (PushSubscriptionController::store) e desliga com o último aparelho (::destroy).
+     */
+    public function test_minha_conta_mostra_o_estado_do_aparelho_e_nao_tem_interruptor_de_push(): void
     {
         [$perfil, $titular] = $this->criarPerfil();
+        $titular->updatePushSubscription('https://fcm.googleapis.com/fcm/send/aparelho-um', 'chave', 'token');
+
+        $html = Livewire::test(MyAccount::class)->assertSee('Push no celular')->assertSee('Enviar um aviso de teste')->html();
+
+        self::assertStringNotContainsString('wire:model.live="notifyPush"', $html);
+        self::assertStringContainsString('Aparelhos da conta recebendo: <span data-push-aparelhos>1</span>', $html);
+    }
+
+    public function test_desativar_um_aparelho_so_apaga_o_dele_e_a_flag_acompanha_o_ultimo(): void
+    {
+        [$perfil, $titular] = $this->criarPerfil();
+        $titular->updatePushSubscription('https://fcm.googleapis.com/fcm/send/aparelho-um', 'chave', 'token');
+        $titular->updatePushSubscription('https://fcm.googleapis.com/fcm/send/aparelho-dois', 'chave', 'token');
         $titular->update(['notify_push_enabled' => true]);
 
-        Livewire::test(MyAccount::class)->set('notifyPush', false);
+        $this->deleteJson(route('push.unsubscribe'), ['endpoint' => 'https://fcm.googleapis.com/fcm/send/aparelho-um'])->assertOk()->assertExactJson(['wanted' => true]);
+        self::assertSame(1, $titular->pushSubscriptions()->count());
+        self::assertTrue($titular->fresh()->notify_push_enabled, 'ainda sobra um aparelho');
 
+        $this->deleteJson(route('push.unsubscribe'), ['endpoint' => 'https://fcm.googleapis.com/fcm/send/aparelho-dois'])->assertOk()->assertExactJson(['wanted' => false]);
+        self::assertSame(0, $titular->pushSubscriptions()->count());
         self::assertFalse($titular->fresh()->notify_push_enabled);
     }
 
-    /**
-     * Ligar o toggle de push NÃO persiste sozinho — quem liga de verdade é
-     * a inscrição via PushSubscriptionController, chamada pelo JS só depois
-     * que o navegador confirma. Ver App\Livewire\Profile\MyAccount::updatedNotifyPush.
-     */
-    public function test_ligar_push_no_livewire_nao_persiste_sem_inscricao(): void
+    public function test_desativar_nao_apaga_aparelho_de_outra_conta_nem_vale_no_entrar_como(): void
     {
         [$perfil, $titular] = $this->criarPerfil();
+        $outra = User::factory()->create();
+        $outra->updatePushSubscription('https://fcm.googleapis.com/fcm/send/da-outra', 'chave', 'token');
 
-        Livewire::test(MyAccount::class)->set('notifyPush', true);
+        $this->deleteJson(route('push.unsubscribe'), ['endpoint' => 'https://fcm.googleapis.com/fcm/send/da-outra'])->assertOk();
+        self::assertSame(1, $outra->pushSubscriptions()->count());
 
-        self::assertFalse($titular->fresh()->notify_push_enabled);
+        $this->deleteJson(route('push.unsubscribe'), [])->assertInvalid(['endpoint']);
+
+        // Por último: a sessão de "Entrar como" fica valendo nas chamadas seguintes do mesmo teste.
+        $this->withSession(['impersonator_id' => 'qualquer'])->deleteJson(route('push.unsubscribe'), ['endpoint' => 'https://fcm.googleapis.com/fcm/send/da-outra'])->assertForbidden();
+        self::assertSame(1, $outra->pushSubscriptions()->count());
     }
-
     public function test_inscricao_de_push_liga_a_flag_e_grava_a_inscricao(): void
     {
         [$perfil, $titular] = $this->criarPerfil();

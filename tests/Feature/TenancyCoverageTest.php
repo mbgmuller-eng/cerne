@@ -66,6 +66,7 @@ class TenancyCoverageTest extends TestCase
         // Identidade do usuário, não dado de um perfil financeiro.
         User::class => 'é a conta que acessa perfis, não um dado que pertence a um perfil',
         Subscription::class => 'assinatura é do usuário (user_id) — não existe por perfil',
+        \App\Models\PushDelivery::class => 'registro técnico de entrega de push da CONTA (só tipo e resultado, sem texto nem endereço); não existe por perfil',
         BillingDetail::class => 'dados fiscais de quem paga a assinatura (user_id) — o profissional paga sem ter perfil financeiro algum, então não existe por perfil',
         SubscriptionCharge::class => 'cobrança mensal do Pix Automático da assinatura do usuário (subscription_id) — não existe por perfil; sustenta o índice único por ciclo',
         SubscriptionNotice::class => 'registro de aviso de cobrança já enviado — sustenta um índice único (assinatura, tipo, data), pertence à assinatura do usuário, não a um perfil',

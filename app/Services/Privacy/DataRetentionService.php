@@ -46,7 +46,16 @@ class DataRetentionService
     /** @return array{exports: int, source_files: int} */
     public function purge(): array
     {
+        // O registro de entrega de push é só técnico e vence junto, sem entrar no resultado que a rotina anota.
+        $this->purgePushDeliveries();
+
         return ['exports' => $this->purgeExports(), 'source_files' => $this->purgeSourceFiles() + $this->purgeExamReadings()];
+    }
+
+    /** O registro técnico de entrega de push (só tipo e resultado) guarda 60 dias: serve para ver se o push está chegando, não para histórico. */
+    private function purgePushDeliveries(): int
+    {
+        return \App\Models\PushDelivery::query()->where('created_at', '<', now()->subDays(60))->delete();
     }
 
     /** Laudo enviado para leitura e nunca salvo nem descartado: o PDF e o que foi lido saem depois do mesmo prazo dos outros envios. */

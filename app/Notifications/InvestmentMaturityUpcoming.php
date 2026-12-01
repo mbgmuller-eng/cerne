@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Models\InvestmentRecord;
 use App\Support\Money;
+use App\Notifications\Concerns\DeliversInTheMorning;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -21,7 +22,7 @@ use NotificationChannels\WebPush\WebPushMessage;
  */
 class InvestmentMaturityUpcoming extends Notification implements ShouldBeEncrypted, ShouldQueue
 {
-    use Queueable;
+    use DeliversInTheMorning, Queueable;
 
     public function __construct(
         public string $investmentId,

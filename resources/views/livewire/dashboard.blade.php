@@ -37,6 +37,9 @@
         <x-seletor-mes :rotulo="$referencia->translatedFormat('F \d\e Y')" :hoje="$ehMesAtual ? null : 'currentMonth'" class="order-last w-full lg:order-none lg:w-auto" />
     </div>
 
+    {{-- Ativação do push: só enquanto este aparelho não recebe avisos --}}
+    <x-push-cartao />
+
     {{-- Cartão de alerta: o que pede atenção primeiro (vencido e a vencer) ------------ --}}
     @if ($vencidas > 0 || $alertas['itens']->isNotEmpty())
         <div @class(['card border-l-4 p-5', 'border-l-red-500' => $vencidas > 0, 'border-l-amber-500' => $vencidas === 0]) data-alerta>

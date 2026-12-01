@@ -18,6 +18,9 @@ class AppServiceProvider extends ServiceProvider
         // Um contexto por requisição: é o que o escopo global de tenancy lê.
         $this->app->singleton(ProfileContext::class);
 
+        // O resultado de cada envio de push (chegou, falhou, aparelho que não existe mais), para a tela de administrador e o aviso de teste.
+        $this->app->singleton(\App\Services\PushDeliveryRecorder::class);
+
         // A hospedagem recusa conexões ao banco por um instante: conectar insiste com pausas (nada foi executado ainda, então é seguro repetir).
         $this->app->bind('db.connector.mysql', \App\Database\RetryingMySqlConnector::class);
         $this->app->bind('db.connector.mariadb', \App\Database\RetryingMariaDbConnector::class);
@@ -28,6 +31,9 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Notifications\Events\NotificationSending::class, [\App\Services\PushDeliveryRecorder::class, 'starting']);
+        \Illuminate\Support\Facades\Event::listen(\NotificationChannels\WebPush\Events\NotificationSent::class, [\App\Services\PushDeliveryRecorder::class, 'sent']);
+        \Illuminate\Support\Facades\Event::listen(\NotificationChannels\WebPush\Events\NotificationFailed::class, [\App\Services\PushDeliveryRecorder::class, 'failed']);
         \Livewire\Livewire::componentHook(\App\Livewire\Hooks\BindToActiveProfile::class);
 
         // As regras de acesso das rotas valem também para as AÇÕES das telas (`/livewire/update`). Sem isto, só a abertura da página era

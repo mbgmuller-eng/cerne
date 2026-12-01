@@ -5,6 +5,7 @@ namespace App\Notifications;
 use App\Models\HealthAppointment;
 use App\Support\MapLinks;
 use Carbon\CarbonImmutable;
+use App\Notifications\Concerns\DeliversInTheMorning;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -20,7 +21,7 @@ use NotificationChannels\WebPush\WebPushMessage;
  */
 class HealthAppointmentUpcoming extends Notification implements ShouldBeEncrypted, ShouldQueue
 {
-    use Queueable;
+    use DeliversInTheMorning, Queueable;
 
     public function __construct(
         public string $appointmentId,

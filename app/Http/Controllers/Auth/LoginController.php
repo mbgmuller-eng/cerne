@@ -96,8 +96,15 @@ class LoginController extends Controller
 
     public function destroy(Request $request): RedirectResponse
     {
-        Auth::logout();
-        $request->session()->invalidate();
+        // O navegador manda o aparelho em que a pessoa estava (resources/js/push.js): sem isto o push de quem saiu continuaria chegando a quem usar
+        // o aparelho depois, e os avisos trazem título de consulta e de conta. Só apaga o aparelho DESTA conta, pelo endereço exato.
+        $aparelho = $request->input('push_endpoint');
+
+        if ($request->user() !== null && is_string($aparelho) && $aparelho !== '') {
+            $request->user()->deletePushSubscription(mb_substr($aparelho, 0, 500));
+        }
+
+        Auth::logout();        $request->session()->invalidate();
         $request->session()->regenerateToken();
 
         return redirect()->route('login');

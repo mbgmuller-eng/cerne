@@ -40,7 +40,7 @@ async function setLightTheme(page) {
 // Sem cartão de "primeira vez nesta tela" (é do tutorial, não do produto) e sem o botão "+" por cima do conteúdo.
 async function limpar(page) {
     await page.evaluate(() => {
-        document.querySelectorAll('[data-quick-add], [data-voltar-topo]').forEach((e) => (e.style.display = 'none'));
+        document.querySelectorAll('[data-quick-add], [data-voltar-topo], [data-push-cartao]').forEach((e) => (e.style.display = 'none'));
         [...document.querySelectorAll('div')].filter((e) => /Primeira vez nesta tela/.test(e.textContent) && e.textContent.length < 400).forEach((e) => (e.style.display = 'none'));
     });
 }

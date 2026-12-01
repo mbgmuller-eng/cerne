@@ -5,6 +5,7 @@ namespace App\Notifications;
 use App\Models\FixedBillPayment;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
+use App\Notifications\Concerns\DeliversInTheMorning;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -22,7 +23,7 @@ use NotificationChannels\WebPush\WebPushMessage;
  */
 class FixedBillDueSoon extends Notification implements ShouldBeEncrypted, ShouldQueue
 {
-    use Queueable;
+    use DeliversInTheMorning, Queueable;
 
     public function __construct(
         public string $paymentId,

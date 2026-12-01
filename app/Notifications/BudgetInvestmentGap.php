@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Notifications\Concerns\DeliversInTheMorning;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -16,7 +17,7 @@ use NotificationChannels\WebPush\WebPushMessage;
  */
 class BudgetInvestmentGap extends Notification implements ShouldBeEncrypted, ShouldQueue
 {
-    use Queueable;
+    use DeliversInTheMorning, Queueable;
 
     public function __construct(
         public string $profileId,

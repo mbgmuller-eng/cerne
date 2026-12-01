@@ -77,7 +77,10 @@ return [
         // Itens de saúde de troca periódica (filtro do aparelho auditivo, palmilha...): avisa
         // este tanto de dias antes e também no próprio dia.
         'days_before_care_item' => env('CERNE_NOTIFY_DAYS_BEFORE_CARE_ITEM', 1),
-    ],
+
+        // Janela em que e-mail e push de aviso de ROTINA podem chegar (App\Support\DeliveryWindow). As rotinas rodam de madrugada; fora desta
+        // janela o envio espera a abertura. O sino do app é gravado na hora.
+        'deliver_between' => [env('CERNE_NOTIFY_FROM', '08:00'), env('CERNE_NOTIFY_UNTIL', '21:00')],    ],
 
     /*
     |---------------------------------------------------------------------------
