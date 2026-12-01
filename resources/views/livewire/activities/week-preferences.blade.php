@@ -89,7 +89,7 @@
             <div class="flex flex-wrap items-center gap-3">
                 <button type="button" wire:click="saveGym" class="btn-primary px-4 py-2 text-sm">Salvar como fase nova</button>
                 <button type="button" wire:click="another" class="btn-secondary px-3 py-2 text-sm">Sortear outros exercícios</button>
-                <button type="button" wire:click="$set('previewing', false)" class="text-xs text-slate-400">Fechar sem salvar</button>
+                <x-acao icone="x" wire:click="$set('previewing', false)">Fechar sem salvar</x-acao>
             </div>
         </div>
     @endif

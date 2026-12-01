@@ -56,9 +56,9 @@
                             <span class="font-medium text-slate-900 dark:text-white">{{ $sugestao['client_name'] }}</span>
                             <span class="text-xs text-slate-500 dark:text-slate-400">· sem {{ mb_strtolower($sugestao['type']->label()) }}</span>
                         </p>
-                        <span class="flex shrink-0 items-center gap-2">
+                        <span class="flex shrink-0 items-center gap-2 flex-wrap">
                             <button type="button" wire:click="acceptSuggestion('{{ $sugestao['profile_id'] }}', '{{ $sugestao['type']->value }}')" class="btn-secondary px-2 py-1 text-xs">Criar contato</button>
-                            <button type="button" wire:click="dismissSuggestion('{{ $sugestao['profile_id'] }}', '{{ $sugestao['type']->value }}')" class="text-xs text-slate-400 hover:text-red-700">dispensar</button>
+                            <x-acao tipo="cancelar" icone="x" wire:click="dismissSuggestion('{{ $sugestao['profile_id'] }}', '{{ $sugestao['type']->value }}')">Dispensar</x-acao>
                         </span>
                     </li>
                 @endforeach

@@ -90,9 +90,9 @@
                 <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Exercícios que o profissional indicou</h2>
                 <p class="text-xs text-slate-400">Escreva como ele passou. Vão para o programa do acompanhamento e, com a sua aprovação, para o treino.</p>
                 @foreach ($exercises as $i => $e)
-                    <div class="flex items-center justify-between gap-3 border-t border-slate-100 py-1.5 dark:border-white/10" wire:key="indicado-{{ $i }}-{{ md5($e['name']) }}">
+                    <div class="flex items-center justify-between gap-3 border-t border-slate-100 py-1.5 dark:border-white/10 flex-wrap" wire:key="indicado-{{ $i }}-{{ md5($e['name']) }}">
                         <p class="min-w-0 break-words text-sm text-slate-800 dark:text-slate-200">{{ $e['name'] }}@if ($e['sets'] || $e['reps']) · {{ collect([$e['sets'], $e['reps']])->filter()->implode(' × ') }}@endif · {{ $e['per_week'] }}x por semana</p>
-                        <button type="button" wire:click="removeExercise({{ $i }})" class="shrink-0 text-xs text-slate-400 hover:text-red-700">tirar</button>
+                        <x-acao tipo="remover" icone="x" class="shrink-0" wire:click="removeExercise({{ $i }})">Tirar</x-acao>
                     </div>
                 @endforeach
                 <div class="grid gap-3 sm:grid-cols-4">

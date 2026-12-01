@@ -10,9 +10,9 @@
                         <p class="mt-0.5 text-sm text-brand-900/80 dark:text-brand-200">{{ $tutorial['summary'] }}</p>
                     </div>
                 </div>
-                <div class="flex shrink-0 items-center gap-2">
+                <div class="flex shrink-0 items-center gap-2 flex-wrap">
                     <button type="button" wire:click="openTutorial" class="btn-primary px-3 py-1.5 text-xs">Ver como usar</button>
-                    <button type="button" wire:click="dismissCard" class="btn-ghost px-3 py-1.5 text-xs">Dispensar</button>
+                    <x-acao icone="x" wire:click="dismissCard">Dispensar</x-acao>
                 </div>
             </div>
         @endif

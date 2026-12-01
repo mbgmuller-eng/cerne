@@ -12,7 +12,7 @@
                 </div>
                 <div class="flex flex-wrap gap-2">
                     @if (count($selected) > 0)
-                        <button type="button" wire:click="clearSelection" class="btn-ghost px-3 py-1.5 text-xs">Limpar seleção ({{ count($selected) }})</button>
+                        <x-acao icone="x" wire:click="clearSelection">Limpar seleção ({{ count($selected) }})</x-acao>
                     @endif
                     <button type="button" wire:click="openNew" class="btn-primary px-3 py-1.5 text-xs" data-new-proposal>Nova proposta</button>
                 </div>
@@ -107,10 +107,10 @@
                             </div>
                             <div class="flex shrink-0 flex-wrap gap-2 pl-7 sm:pl-0">
                                 @if ($podeUsar)
-                                    <button type="button" wire:click="useProposal('{{ $p['key'] }}')" class="btn-secondary px-2.5 py-1 text-xs">Usar esta proposta</button>
+                                    <x-acao tipo="confirmar" wire:click="useProposal('{{ $p['key'] }}')">Usar esta proposta</x-acao>
                                 @endif
-                                <button type="button" wire:click="openEdit('{{ $p['key'] }}')" class="btn-ghost px-2.5 py-1 text-xs">Editar</button>
-                                <button type="button" wire:click="delete('{{ $p['key'] }}')" wire:confirm="Excluir esta proposta?" class="btn-ghost px-2.5 py-1 text-xs text-red-700 dark:text-red-400">Excluir</button>
+                                <x-acao wire:click="openEdit('{{ $p['key'] }}')">Editar</x-acao>
+                                <x-acao tipo="remover" wire:click="delete('{{ $p['key'] }}')" wire:confirm="Excluir esta proposta?">Excluir</x-acao>
                             </div>
                         </li>
                     @endforeach

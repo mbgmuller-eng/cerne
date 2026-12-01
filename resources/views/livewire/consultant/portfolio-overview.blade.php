@@ -58,9 +58,7 @@
                                     <span class="text-slate-700 dark:text-slate-300">{{ $convite->client_name }}</span>
                                     <span class="text-xs text-slate-400">{{ $convite->client_email }} · expira {{ $convite->expires_at->diffForHumans() }}</span>
                                 </div>
-                                <button type="button" wire:click="reenviarConvite('{{ $convite->id }}')" wire:loading.attr="disabled" class="btn-ghost shrink-0 px-2 py-1 text-xs whitespace-nowrap">
-                                    Reenviar
-                                </button>
+                                <x-acao icone="enviar" class="shrink-0" wire:click="reenviarConvite('{{ $convite->id }}')" wire:loading.attr="disabled">Reenviar</x-acao>
                             </li>
                         @endforeach
                     </ul>
@@ -257,7 +255,7 @@
                     @if ($semSeguroEhPadrao)
                         <span class="text-slate-400">Ordem padrão</span>
                     @else
-                        <button type="button" wire:click="salvarPadraoSemSeguro" class="underline hover:text-slate-700 dark:hover:text-slate-200">Salvar como padrão</button>
+                        <x-acao tipo="confirmar" wire:click="salvarPadraoSemSeguro">Salvar como padrão</x-acao>
                     @endif
                 </div>
             </div>
@@ -336,7 +334,7 @@
                     @if ($clientesEhPadrao)
                         <span class="text-slate-400">Ordem padrão</span>
                     @else
-                        <button type="button" wire:click="salvarPadraoClientes" class="underline hover:text-slate-700 dark:hover:text-slate-200">Salvar como padrão</button>
+                        <x-acao tipo="confirmar" wire:click="salvarPadraoClientes">Salvar como padrão</x-acao>
                     @endif
                 </div>
             @endif
@@ -352,9 +350,7 @@
         @elseif (empty($dados['por_cliente']))
             <div class="mt-3 rounded-2xl border border-dashed border-slate-300 bg-white/60 px-5 py-10 text-center dark:border-slate-600 dark:bg-slate-800/40">
                 <p class="text-sm text-slate-500 dark:text-slate-400">Nenhum cliente bate com esse filtro.</p>
-                <button type="button" wire:click="limparFiltrosClientes" class="mt-2 text-sm text-brand-800 underline dark:text-brand-300">
-                    Limpar filtros
-                </button>
+                <x-acao icone="x" class="mt-2" wire:click="limparFiltrosClientes">Limpar filtros</x-acao>
             </div>
         @else
             <div class="card mt-3 overflow-x-auto">

@@ -74,6 +74,11 @@ final class NotificationPresenter
                 'message' => self::juntar($titulo, isset($d['member_name']) ? 'para '.$d['member_name'] : null, ($d['days_left'] ?? 0) <= 0 ? 'é hoje' : 'é amanhã'),
                 'url' => route('health.care.index'),
             ],
+            'health_exam_result_due' => [
+                'heading' => 'Resultado de exame',
+                'message' => $d['message'] ?? $titulo,
+                'url' => route('health.appointments.index'),
+            ],
             'health_exam_reading' => [
                 'heading' => 'Exames',
                 'message' => self::juntar($titulo, isset($d['member_name']) ? 'de '.$d['member_name'] : null),
@@ -162,7 +167,7 @@ final class NotificationPresenter
         $d = $notificacao->data;
 
         // O aviso do Acompanhamento já grava o perfil: o clique abre o perfil do cliente antes de ir para a tela.
-        if (in_array($d['kind'] ?? null, ['engagement_notice', 'debt_installment_due_soon', 'debt_adjustment_due', 'debt_installment_overdue', 'debt_installment_overdue_consultant', 'gym_plan_review_due', 'goal_behind_pace', 'budget_investment_gap'], true)) {
+        if (in_array($d['kind'] ?? null, ['engagement_notice', 'debt_installment_due_soon', 'debt_adjustment_due', 'debt_installment_overdue', 'debt_installment_overdue_consultant', 'gym_plan_review_due', 'goal_behind_pace', 'budget_investment_gap', 'health_exam_result_due'], true)) {
             return $d['profile_id'] ?? null;
         }
 

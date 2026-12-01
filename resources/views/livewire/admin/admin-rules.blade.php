@@ -30,7 +30,7 @@
             <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 py-2 first:border-t-0 dark:border-white/10" wire:key="rev-{{ $r->id }}">
                 <p class="min-w-0 text-sm text-slate-700 dark:text-slate-300">{{ $r->name }} · CREF {{ $r->registry }}<span class="block text-xs text-slate-400">{{ $r->revoked_at ? 'Acesso revogado em '.$r->revoked_at->format('d/m/Y') : ($r->expires_at->isPast() ? 'Link vencido' : 'Link válido até '.$r->expires_at->format('d/m/Y')) }}{{ $r->last_access_at ? ' · último acesso '.$r->last_access_at->format('d/m/Y H:i') : ' · ainda não acessou' }}</span></p>
                 @if ($r->isActive())
-                    <button type="button" wire:click="revoke('{{ $r->id }}')" wire:confirm="Revogar o acesso deste revisor?" class="text-xs text-slate-400 hover:text-red-700">Revogar</button>
+                    <x-acao tipo="remover" icone="x" wire:click="revoke('{{ $r->id }}')" wire:confirm="Revogar o acesso deste revisor?">Revogar</x-acao>
                 @endif
             </div>
         @empty

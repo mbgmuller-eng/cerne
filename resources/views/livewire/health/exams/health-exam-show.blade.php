@@ -37,7 +37,7 @@
                 <x-form-consequence :lines="\App\Support\Forms\FormConsequence::examSplit(count($separacao['groups']))" />
                 <div class="flex flex-wrap items-center gap-3">
                     <button type="button" wire:click="split" class="btn-primary px-3 py-1.5 text-sm">Confirmar separação</button>
-                    <button type="button" wire:click="$set('splitting', false)" class="text-xs underline">Cancelar</button>
+                    <x-acao icone="x" wire:click="$set('splitting', false)">Cancelar</x-acao>
                 </div>
             @endif
         </section>
@@ -71,6 +71,28 @@
             </form>
         @endif
 
+        @foreach ($aConfirmar as $c)
+            <div class="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200" data-write data-confirmar-exame wire:key="confirmar-{{ $c->id }}">
+                <p class="font-medium">O compromisso de {{ $c->scheduled_at->format('d/m \à\s H:i') }} já passou. Os exames foram feitos?</p>
+                <x-acoes>
+                    <x-acao tipo="confirmar" wire:click="confirmDone('{{ $c->id }}')">Confirmar que foram feitos</x-acao>
+                    <x-acao tipo="cancelar" wire:click="confirmNotDone('{{ $c->id }}')" wire:confirm="Marcar este compromisso como não realizado? Os exames voltam a esperar data.">Não foram feitos</x-acao>
+                </x-acoes>
+            </div>
+        @endforeach
+
+        @if ($painelDoResultado !== null)
+            @include('livewire.health.partials.exam-forecast', ['painel' => $painelDoResultado])
+        @endif
+
+        @if ($podeEscrever && $pendentes->count() > 1)
+            @php $marcados = $pendentes->pluck('id')->intersect($selected)->count(); @endphp
+            <label class="flex cursor-pointer items-center gap-3 rounded-xl bg-saude-200/30 px-3 py-2.5 text-sm font-semibold text-slate-800 dark:bg-saude-800/30 dark:text-slate-100" data-selecionar-todos data-write>
+                <input type="checkbox" wire:click="toggleSelectAll" @checked($marcados === $pendentes->count()) x-data x-init="$el.indeterminate = {{ $marcados > 0 && $marcados < $pendentes->count() ? 'true' : 'false' }}" wire:key="todos-{{ $marcados }}-de-{{ $pendentes->count() }}" class="h-4 w-4 shrink-0 rounded border-slate-300 text-brand-600 focus:ring-brand-500">
+                <span>Selecionar todos os que faltam agendar ({{ $pendentes->count() }})</span>
+            </label>
+        @endif
+
         <ul class="divide-y divide-slate-100 dark:divide-white/10" data-itens>
             @foreach ($pedido->items as $item)
                 @php $situacao = $item->status(); @endphp
@@ -91,10 +113,14 @@
                             @endif
                         </span>
                     </label>
-                    <span class="flex shrink-0 items-center gap-2">
-                        <span class="whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium {{ $situacao->chip() }}">{{ $situacao->label() }}</span>
+                    <span class="flex flex-wrap items-center gap-2">
+                        <span class="whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium {{ $item->statusChip() }}">{{ $item->statusLabel() }}</span>
+                        @if ($situacao === \App\Enums\HealthExamItemStatus::Done && \App\Support\Health\ExamForecast::canStore($item->result_expected_on, $item->result_ready))
+                            <x-acao tipo="confirmar" icone="enviar" data-write wire:click="$dispatch('open-exam-upload', { itemId: '{{ $item->id }}' })">Enviar PDF</x-acao>
+                            <x-acao data-write :href="route('health.exams.manual', ['pedido' => $pedido->id, 'exames' => $item->id])" wire:navigate>Digitar</x-acao>
+                        @endif
                         @if ($situacao !== \App\Enums\HealthExamItemStatus::Result)
-                            <button type="button" data-write wire:click="removeItem('{{ $item->id }}')" wire:confirm="Tirar este exame do pedido?" class="text-xs text-slate-400 hover:text-red-700">remover</button>
+                            <x-acao tipo="remover" data-write wire:click="removeItem('{{ $item->id }}')" wire:confirm="Tirar este exame do pedido?">Remover</x-acao>
                         @endif
                     </span>
                 </li>
@@ -120,9 +146,9 @@
                 </div>
                 <x-form-consequence :lines="$consequencia" />
                 <x-form-errors />
-                <div class="flex items-center gap-3">
+                <div class="flex items-center gap-3 flex-wrap">
                     <button type="submit" class="btn-primary px-3 py-1.5 text-sm">Salvar na Agenda</button>
-                    <button type="button" wire:click="$set('scheduling', false)" class="text-xs text-slate-400">Cancelar</button>
+                    <x-acao icone="x" wire:click="$set('scheduling', false)">Cancelar</x-acao>
                 </div>
             </form>
         @elseif ($pedido->items->contains(fn ($i) => $i->status() === \App\Enums\HealthExamItemStatus::Pending))
@@ -130,6 +156,14 @@
                 <button type="button" wire:click="startScheduling" class="btn-primary px-3 py-1.5 text-sm">Marcar data{{ count($selected) > 0 ? ' ('.count($selected).')' : '' }}</button>
                 <span class="text-xs text-slate-400">Marque juntos os que serão feitos no mesmo dia e local.</span>
             </div>
+        @endif
+
+        @if ($comResultadoACaminho->where('id', '!=', $forecastId)->isNotEmpty())
+            <x-acoes rodape data-write>
+                @foreach ($comResultadoACaminho->where('id', '!=', $forecastId) as $c)
+                    <x-acao icone="calendario" wire:click="openForecast('{{ $c->id }}')" wire:key="data-do-resultado-{{ $c->id }}">Data do resultado{{ $comResultadoACaminho->count() > 1 ? ' de '.$c->scheduled_at->format('d/m') : '' }}</x-acao>
+                @endforeach
+            </x-acoes>
         @endif
     </section>
 
@@ -163,12 +197,12 @@
                                 <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ $laudo->highlight }}</p>
                             @endif
                         @endif
-                        <p class="mt-1 flex flex-wrap items-center gap-3 text-xs">
+                        <x-acoes class="mt-2">
                             @if ($laudo->document)
-                                <a href="{{ route('documents.vault.file', $laudo->document->id) }}" target="_blank" rel="noopener" class="text-brand-800 hover:underline dark:text-brand-300">Abrir o PDF</a>
+                                <x-acao icone="abrir" :href="route('documents.vault.file', $laudo->document->id)" target="_blank" rel="noopener">Abrir o PDF</x-acao>
                             @endif
-                            <button type="button" data-write wire:click="deleteReport('{{ $laudo->id }}')" wire:confirm="Excluir este resultado? O PDF continua nos Documentos." class="text-slate-400 hover:text-red-700">excluir resultado</button>
-                        </p>
+                            <x-acao tipo="remover" data-write wire:click="deleteReport('{{ $laudo->id }}')" wire:confirm="Excluir este resultado? O PDF continua nos Documentos.">Excluir resultado</x-acao>
+                        </x-acoes>
                         @if ($podeEscrever)
                             <x-health.add-to-card class="mt-1" :member="$pedido->member_id" :origin="'exam:'.$laudo->id" />
                         @endif
@@ -179,16 +213,16 @@
         @endif
     </section>
 
-    <div data-write class="flex flex-wrap items-center gap-3 text-xs">
-        <button type="button" wire:click="open('edit')" class="text-slate-500 hover:underline dark:text-slate-400">Editar nome e observações</button>
+    <x-acoes data-write>
+        <x-acao wire:click="open('edit')">Editar nome e observações</x-acao>
         @if ($confirmingDelete)
-            <span class="text-slate-500 dark:text-slate-400">Os resultados guardados e os compromissos continuam.</span>
-            <button type="button" wire:click="delete" class="font-medium text-red-700 hover:underline dark:text-red-400">Excluir mesmo</button>
-            <button type="button" wire:click="$set('confirmingDelete', false)" class="text-slate-400">Não</button>
+            <span class="text-xs text-slate-500 dark:text-slate-400">Os resultados guardados e os compromissos continuam.</span>
+            <x-acao tipo="remover" wire:click="delete">Excluir mesmo</x-acao>
+            <x-acao icone="x" wire:click="$set('confirmingDelete', false)">Não</x-acao>
         @else
-            <button type="button" wire:click="$set('confirmingDelete', true)" class="text-slate-400 hover:text-red-700">Excluir pedido</button>
+            <x-acao tipo="remover" wire:click="$set('confirmingDelete', true)">Excluir pedido</x-acao>
         @endif
-    </div>
+    </x-acoes>
 
     @if ($panel === 'edit')
         <form wire:submit="saveEdit" class="card space-y-3 p-5">

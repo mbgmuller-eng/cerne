@@ -49,12 +49,12 @@
 
             {{-- Ações: as de todo dia em fila, no mesmo estilo; o que cancela fica à parte, no "Mais". --}}
             <div class="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4 dark:border-white/10">
-                <button type="button" wire:click="openAgenda('{{ $proxima->id }}')" class="btn-secondary px-3 py-1.5 text-xs">Editar pauta</button>
+                <x-acao wire:click="openAgenda('{{ $proxima->id }}')">Editar pauta</x-acao>
                 @if ($ehConsultor)
-                    <button type="button" wire:click="openForm('{{ $proxima->id }}')" class="btn-secondary px-3 py-1.5 text-xs">Remarcar</button>
-                    <button type="button" wire:click="openSummary('{{ $proxima->id }}')" class="btn-secondary px-3 py-1.5 text-xs">Registrar ata</button>
+                    <x-acao icone="calendario" wire:click="openForm('{{ $proxima->id }}')">Remarcar</x-acao>
+                    <x-acao tipo="confirmar" icone="lapis" wire:click="openSummary('{{ $proxima->id }}')">Registrar ata</x-acao>
                 @endif
-                <a href="{{ route('engagement.meeting.ics', $proxima->id) }}" class="btn-ghost px-3 py-1.5 text-xs">Adicionar à agenda</a>
+                <x-acao icone="calendario" :href="route('engagement.meeting.ics', $proxima->id)">Adicionar à agenda</x-acao>
 
                 @if ($ehConsultor)
                     <div class="relative ml-auto" x-data="{ aberto: false }" @keydown.escape.window="aberto = false">
@@ -114,9 +114,9 @@
                     <li class="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                         <span class="text-slate-700 dark:text-slate-300">{{ $m->scheduled_at->format('d/m/Y \à\s H:i') }}</span>
                         @if ($ehConsultor)
-                            <span class="flex gap-2">
-                                <button type="button" wire:click="openSummary('{{ $m->id }}')" class="btn-secondary px-3 py-1 text-xs">Registrar ata</button>
-                                <button type="button" wire:click="cancelMeeting('{{ $m->id }}')" wire:confirm="Esta reunião não aconteceu? Ela será marcada como cancelada." class="btn-ghost px-3 py-1 text-xs">Não aconteceu</button>
+                            <span class="flex gap-2 flex-wrap">
+                                <x-acao tipo="confirmar" icone="lapis" wire:click="openSummary('{{ $m->id }}')">Registrar ata</x-acao>
+                                <x-acao tipo="cancelar" wire:click="cancelMeeting('{{ $m->id }}')" wire:confirm="Esta reunião não aconteceu? Ela será marcada como cancelada.">Não aconteceu</x-acao>
                             </span>
                         @else
                             <span class="text-xs text-slate-400">o consultor ainda não registrou a ata</span>
@@ -151,7 +151,7 @@
                                 <p class="text-xs text-slate-400">Sem ata registrada.</p>
                             @endif
                             @if ($ehConsultor && $m->status->value === 'done')
-                                <button type="button" wire:click="openSummary('{{ $m->id }}')" class="btn-ghost px-2 py-1 text-xs">Editar ata</button>
+                                <x-acao wire:click="openSummary('{{ $m->id }}')">Editar ata</x-acao>
                             @endif
                         </div>
                     </li>

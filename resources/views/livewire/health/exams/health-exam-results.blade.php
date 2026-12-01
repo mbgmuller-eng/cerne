@@ -45,7 +45,7 @@
                                 <p class="mt-2 text-sm font-semibold text-slate-900 dark:text-white">{{ $r->highlight }}</p>
                             @endif
                             @if ($r->document)
-                                <a href="{{ route('documents.vault.file', $r->document->id) }}" target="_blank" rel="noopener" class="mt-2 inline-block text-xs text-brand-800 hover:underline dark:text-brand-300">Abrir o PDF</a>
+                                <x-acao icone="abrir" class="mt-2" :href="route('documents.vault.file', $r->document->id)" target="_blank" rel="noopener">Abrir o PDF</x-acao>
                             @endif
                         </article>
                     @endforeach

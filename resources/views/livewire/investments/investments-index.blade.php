@@ -339,13 +339,7 @@
                                             {{ $perfil->investor_type->label() }}
                                         </span>
                                     @endif
-                                    <button
-                                        type="button"
-                                        wire:click="toggleInvestorProfileForm('{{ $membro->id }}')"
-                                        class="text-xs font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
-                                    >
-                                        {{ $editandoEste ? 'Cancelar' : ($perfil !== null ? 'Editar' : 'Cadastrar') }}
-                                    </button>
+                                    <x-acao icone="{{ $editandoEste ? 'x' : 'lapis' }}" wire:click="toggleInvestorProfileForm('{{ $membro->id }}')">{{ $editandoEste ? 'Cancelar' : ($perfil !== null ? 'Editar' : 'Cadastrar') }}</x-acao>
                                 </div>
                             </div>
 
@@ -527,7 +521,7 @@
                                                 {{ $pct >= 0 ? '+' : '' }}{{ number_format($pct, 2, ',', '.') }}%
                                             </p>
                                         @endif
-                                        <button type="button" wire:click="editInvestment('{{ $ativo->id }}')" class="mt-0.5 text-xs text-slate-500 hover:underline dark:text-slate-400">Editar</button>
+                                        <x-acao class="mt-0.5" wire:click="editInvestment('{{ $ativo->id }}')">Editar</x-acao>
                                     </div>
                                 </div>
 
@@ -587,14 +581,14 @@
                                     @if ($ativo->asset_class->hasQuantity())
                                         <p class="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs font-medium">
                                             @if ($ativo->needsQuantity())
-                                                <button type="button" wire:click="$dispatch('open-position', { id: '{{ $ativo->id }}', action: 'initial' })" class="text-brand-700 hover:underline dark:text-accent-400">Informar cotas</button>
+                                                <x-acao icone="mais" wire:click="$dispatch('open-position', { id: '{{ $ativo->id }}', action: 'initial' })">Informar cotas</x-acao>
                                             @else
-                                                <button type="button" wire:click="$dispatch('open-position', { id: '{{ $ativo->id }}', action: 'buy' })" class="text-brand-700 hover:underline dark:text-accent-400">Comprar mais</button>
+                                                <x-acao icone="mais" wire:click="$dispatch('open-position', { id: '{{ $ativo->id }}', action: 'buy' })">Comprar mais</x-acao>
                                                 @if ($ativo->hasPosition())
-                                                    <button type="button" wire:click="$dispatch('open-position', { id: '{{ $ativo->id }}', action: 'sell' })" class="text-brand-700 hover:underline dark:text-accent-400">Vender</button>
-                                                    <button type="button" wire:click="$dispatch('open-position', { id: '{{ $ativo->id }}', action: 'quote' })" class="text-brand-700 hover:underline dark:text-accent-400">Cotação</button>
-                                                    <button type="button" wire:click="$dispatch('open-event', { id: '{{ $ativo->id }}', action: 'income' })" class="text-brand-700 hover:underline dark:text-accent-400">Provento</button>
-                                                    <button type="button" wire:click="$dispatch('open-event', { id: '{{ $ativo->id }}', action: 'ratio' })" class="text-brand-700 hover:underline dark:text-accent-400">Desdobramento ou grupamento</button>
+                                                    <x-acao icone="dinheiro" wire:click="$dispatch('open-position', { id: '{{ $ativo->id }}', action: 'sell' })">Vender</x-acao>
+                                                    <x-acao icone="lapis" wire:click="$dispatch('open-position', { id: '{{ $ativo->id }}', action: 'quote' })">Cotação</x-acao>
+                                                    <x-acao tipo="confirmar" icone="dinheiro" wire:click="$dispatch('open-event', { id: '{{ $ativo->id }}', action: 'income' })">Provento</x-acao>
+                                                    <x-acao icone="trocar" wire:click="$dispatch('open-event', { id: '{{ $ativo->id }}', action: 'ratio' })">Desdobramento ou grupamento</x-acao>
                                                 @endif
                                             @endif
                                         </p>
@@ -617,7 +611,7 @@
                                             @endif
                                         </p>
                                     @endif
-                                    <button type="button" wire:click="editInvestment('{{ $ativo->id }}')" class="text-xs text-slate-500 hover:underline dark:text-slate-400">Editar</button>
+                                    <x-acao wire:click="editInvestment('{{ $ativo->id }}')">Editar</x-acao>
                                 </div>
                             </li>
                         @endforeach

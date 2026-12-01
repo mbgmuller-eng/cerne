@@ -58,8 +58,8 @@
                 {{ $duplicatas['quantidade'] }} {{ $duplicatas['quantidade'] === 1 ? 'lançamento tem' : 'lançamentos têm' }}
                 a mesma descrição e valor — aplicar essa categoria a eles também?
             </p>
-            <div class="flex shrink-0 gap-2">
-                <button wire:click="descartarDuplicatas" class="text-sm text-amber-700 hover:underline dark:text-amber-300">Não, só este</button>
+            <div class="flex shrink-0 gap-2 flex-wrap">
+                <x-acao icone="x" wire:click="descartarDuplicatas">Não, só este</x-acao>
                 <button wire:click="aplicarCategoriaAosDuplicados" class="btn-primary px-3 py-1.5">Aplicar a todos</button>
             </div>
         </div>
@@ -487,7 +487,7 @@
         </div>
 
         @if ($necessity || $categoryId || $subcategory || $memberId)
-            <button wire:click="clearFilters" class="pb-1.5 text-sm text-slate-500 dark:text-slate-400 hover:text-brand-800 dark:text-brand-300">Limpar filtros</button>
+            <x-acao icone="x" wire:click="clearFilters">Limpar filtros</x-acao>
         @endif
     </div>
 
@@ -558,8 +558,8 @@
                                 </span>
                             @elseif ($confirmingDeleteExpenseId === $despesa->id)
                                 <span class="text-xs text-slate-500 dark:text-slate-400">Confirma?</span>
-                                <button wire:click="deleteExpense('{{ $despesa->id }}')" class="text-sm font-medium text-red-700 hover:underline dark:text-red-400">Sim</button>
-                                <button wire:click="cancelDeleteExpense" class="text-sm text-slate-400 hover:text-slate-700 dark:hover:text-slate-300">Não</button>
+                                <x-acao tipo="remover" icone="certo" wire:click="deleteExpense('{{ $despesa->id }}')">Sim</x-acao>
+                                <x-acao icone="x" wire:click="cancelDeleteExpense">Não</x-acao>
                             @else
                                 <div class="relative" x-data="{ open: false }" @click.outside="open = false">
                                     <button type="button" @click="open = !open" class="btn-ghost px-2 py-1.5" aria-label="Mais ações">
@@ -608,8 +608,8 @@
 
                             @if ($confirmingDeleteIncomeId === $receita->id)
                                 <span class="text-xs text-slate-500 dark:text-slate-400">Confirma?</span>
-                                <button wire:click="deleteIncome('{{ $receita->id }}')" class="text-sm font-medium text-red-700 hover:underline dark:text-red-400">Sim</button>
-                                <button wire:click="cancelDeleteIncome" class="text-sm text-slate-400 hover:text-slate-700 dark:hover:text-slate-300">Não</button>
+                                <x-acao tipo="remover" icone="certo" wire:click="deleteIncome('{{ $receita->id }}')">Sim</x-acao>
+                                <x-acao icone="x" wire:click="cancelDeleteIncome">Não</x-acao>
                             @else
                                 <div class="relative" x-data="{ open: false }" @click.outside="open = false">
                                     <button type="button" @click="open = !open" class="btn-ghost px-2 py-1.5" aria-label="Mais ações">

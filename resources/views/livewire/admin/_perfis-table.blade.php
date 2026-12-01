@@ -25,8 +25,8 @@
                         <td class="px-5 py-2.5 text-slate-500 dark:text-slate-400">{{ $p->created_at->format('d/m/Y') }}</td>
                         <td class="px-5 py-2.5 text-right whitespace-nowrap">
                             @unless ($p->owner_user_id === auth()->id())
-                                <button type="button" wire:click="entrarComo('{{ $p->owner_user_id }}')" class="text-sm text-accent-700 hover:underline dark:text-accent-400">Entrar como</button>
-                                <button type="button" wire:click="pedirExclusao('{{ $p->owner_user_id }}')" class="ml-3 text-sm text-red-700 hover:underline dark:text-red-400">Excluir</button>
+                                <x-acao icone="abrir" wire:click="entrarComo('{{ $p->owner_user_id }}')">Entrar como</x-acao>
+                                <x-acao tipo="remover" wire:click="pedirExclusao('{{ $p->owner_user_id }}')">Excluir</x-acao>
                             @endunless
                         </td>
                     </tr>

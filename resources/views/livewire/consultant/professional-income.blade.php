@@ -265,12 +265,12 @@
                                     <p class="figure text-sm text-slate-800 dark:text-slate-200">{{ Money::format($c->amount) }}</p>
                                     <p class="text-xs {{ $c->is_active ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-400' }}">{{ $c->is_active ? 'Ativo' : 'Pausado' }}</p>
                                 </div>
-                                <div class="flex items-center gap-1">
-                                    <button type="button" wire:click="openAgreementForm('{{ $c->id }}')" class="btn-secondary px-3 py-1.5 text-xs">Editar</button>
-                                    <button type="button" wire:click="toggleAgreement('{{ $c->id }}', {{ $c->is_active ? 'false' : 'true' }})" class="btn-ghost px-3 py-1.5 text-xs">{{ $c->is_active ? 'Pausar' : 'Reativar' }}</button>
-                                    <button type="button" wire:click="deleteAgreement('{{ $c->id }}')" wire:confirm="Excluir este contrato? O que ainda é só previsão some; o que já foi recebido continua no livro." class="btn-ghost px-3 py-1.5 text-xs text-red-700 dark:text-red-400">Excluir</button>
-                                </div>
                             </div>
+                            <x-acoes rodape class="w-full">
+                                    <x-acao wire:click="openAgreementForm('{{ $c->id }}')">Editar</x-acao>
+                                    <x-acao tipo="cancelar" icone="pausar" wire:click="toggleAgreement('{{ $c->id }}', {{ $c->is_active ? 'false' : 'true' }})">{{ $c->is_active ? 'Pausar' : 'Reativar' }}</x-acao>
+                                    <x-acao tipo="remover" wire:click="deleteAgreement('{{ $c->id }}')" wire:confirm="Excluir este contrato? O que ainda é só previsão some; o que já foi recebido continua no livro.">Excluir</x-acao>
+                            </x-acoes>
                         </div>
                     @endforeach
                 </div>

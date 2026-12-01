@@ -42,8 +42,8 @@
                                     <input type="color" wire:model="corAprovacao.{{ $banco->id }}" class="h-8 w-12 cursor-pointer rounded border-0 bg-transparent p-0">
                                 </td>
                                 <td class="px-5 py-2.5 text-right whitespace-nowrap">
-                                    <button type="button" wire:click="aprovar('{{ $banco->id }}')" class="text-sm font-medium text-accent-700 hover:underline dark:text-accent-400">Aprovar</button>
-                                    <button type="button" wire:click="dispensar('{{ $banco->id }}')" class="ml-3 text-sm text-slate-500 hover:underline dark:text-slate-400">Dispensar</button>
+                                    <x-acao tipo="confirmar" wire:click="aprovar('{{ $banco->id }}')">Aprovar</x-acao>
+                                    <x-acao tipo="cancelar" icone="x" wire:click="dispensar('{{ $banco->id }}')">Dispensar</x-acao>
                                 </td>
                             </tr>
                         @endforeach

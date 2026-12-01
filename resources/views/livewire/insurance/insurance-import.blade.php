@@ -51,10 +51,10 @@
 
                             @if ($leitura->processing_status === ProcessingStatus::Completed)
                                 <button type="button" wire:click="revisar('{{ $leitura->id }}')" class="btn-primary px-3 py-1.5 text-xs">Revisar</button>
-                                <button type="button" wire:click="descartar('{{ $leitura->id }}')" wire:confirm="Descartar esta leitura? O PDF enviado será apagado." class="btn-ghost px-2 py-1 text-xs text-red-700 dark:text-red-400">Descartar</button>
+                                <x-acao tipo="remover" wire:click="descartar('{{ $leitura->id }}')" wire:confirm="Descartar esta leitura? O PDF enviado será apagado.">Descartar</x-acao>
                             @elseif ($leitura->processing_status === ProcessingStatus::Failed)
-                                <button type="button" wire:click="tentarDeNovo('{{ $leitura->id }}')" class="btn-ghost px-2 py-1 text-xs">Tentar de novo</button>
-                                <button type="button" wire:click="descartar('{{ $leitura->id }}')" wire:confirm="Descartar esta leitura? O PDF enviado será apagado." class="btn-ghost px-2 py-1 text-xs text-red-700 dark:text-red-400">Descartar</button>
+                                <x-acao icone="trocar" wire:click="tentarDeNovo('{{ $leitura->id }}')">Tentar de novo</x-acao>
+                                <x-acao tipo="remover" wire:click="descartar('{{ $leitura->id }}')" wire:confirm="Descartar esta leitura? O PDF enviado será apagado.">Descartar</x-acao>
                             @endif
                         </div>
                     </li>
@@ -298,16 +298,16 @@
 
                             {{-- Proteções -------------------------------------------- --}}
                             <div class="space-y-2">
-                                <div class="flex items-center justify-between">
+                                <div class="flex items-center justify-between flex-wrap">
                                     <p class="text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">Proteções</p>
-                                    <button type="button" wire:click="addCobertura({{ $i }})" class="btn-ghost px-2 py-1 text-xs">+ Adicionar</button>
+                                    <x-acao icone="mais" wire:click="addCobertura({{ $i }})">+ Adicionar</x-acao>
                                 </div>
                                 @forelse ($linha['coberturas'] as $j => $cobertura)
                                     <div class="grid gap-2 @sm:grid-cols-[1fr_9rem_9rem_auto] @sm:items-start" wire:key="cob-{{ $i }}-{{ $j }}">
                                         <input type="text" wire:model="rows.{{ $i }}.coberturas.{{ $j }}.nome" class="input" placeholder="Proteção">
                                         <input type="number" step="0.01" wire:model="rows.{{ $i }}.coberturas.{{ $j }}.valor" class="input" placeholder="Valor">
                                         <input type="text" wire:model="rows.{{ $i }}.coberturas.{{ $j }}.franquia" class="input" placeholder="Franquia">
-                                        <button type="button" wire:click="removeCobertura({{ $i }}, {{ $j }})" class="btn-ghost px-2 py-1 text-xs text-red-700 dark:text-red-400" aria-label="Remover proteção">Remover</button>
+                                        <x-acao tipo="remover" icone="x" wire:click="removeCobertura({{ $i }}, {{ $j }})" aria-label="Remover proteção">Remover</x-acao>
                                     </div>
                                 @empty
                                     <p class="text-xs text-slate-500 dark:text-slate-400">Nenhuma proteção lida. Se a apólice lista coberturas, adicione aqui.</p>
@@ -317,16 +317,16 @@
 
                             {{-- Beneficiários ---------------------------------------- --}}
                             <div class="space-y-2">
-                                <div class="flex items-center justify-between">
+                                <div class="flex items-center justify-between flex-wrap">
                                     <p class="text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">Beneficiários</p>
-                                    <button type="button" wire:click="addBeneficiario({{ $i }})" class="btn-ghost px-2 py-1 text-xs">+ Adicionar</button>
+                                    <x-acao icone="mais" wire:click="addBeneficiario({{ $i }})">+ Adicionar</x-acao>
                                 </div>
                                 @foreach ($linha['beneficiarios'] as $j => $beneficiario)
                                     <div class="grid gap-2 @sm:grid-cols-[1fr_7rem_9rem_auto] @sm:items-start" wire:key="ben-{{ $i }}-{{ $j }}">
                                         <input type="text" wire:model="rows.{{ $i }}.beneficiarios.{{ $j }}.nome" class="input" placeholder="Nome">
                                         <input type="number" step="0.01" wire:model="rows.{{ $i }}.beneficiarios.{{ $j }}.percentual" class="input" placeholder="%">
                                         <input type="text" wire:model="rows.{{ $i }}.beneficiarios.{{ $j }}.parentesco" class="input" placeholder="Parentesco">
-                                        <button type="button" wire:click="removeBeneficiario({{ $i }}, {{ $j }})" class="btn-ghost px-2 py-1 text-xs text-red-700 dark:text-red-400" aria-label="Remover beneficiário">Remover</button>
+                                        <x-acao tipo="remover" icone="x" wire:click="removeBeneficiario({{ $i }}, {{ $j }})" aria-label="Remover beneficiário">Remover</x-acao>
                                     </div>
                                 @endforeach
                                 @error("rows.$i.beneficiarios") <p class="{{ $erro }}">{{ $message }}</p> @enderror

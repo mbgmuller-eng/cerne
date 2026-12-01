@@ -6,6 +6,7 @@ use Anthropic\Client;
 use App\Enums\DocumentCategory;
 use App\Enums\ProcessingStatus;
 use App\Jobs\ReadExamReportJob;
+use App\Models\HealthAppointment;
 use App\Models\HealthExamReading;
 use App\Models\HealthExamReport;
 use App\Models\HealthExamRequest;
@@ -47,13 +48,17 @@ class HealthExamReadingService
         return $this->readsToday($perfilId) >= (int) config('cerne.ai.exam_reads_per_day');
     }
 
-    public function request(ProfileMember $membro, ?HealthExamRequest $pedido, UploadedFile $pdf, ?ProfileMember $autor): HealthExamReading
+    public function request(ProfileMember $membro, ?HealthExamRequest $pedido, UploadedFile $pdf, ?ProfileMember $autor, ?HealthAppointment $consulta = null): HealthExamReading
     {
         // O arquivo não passa pela trava de escrita do model: quem só lê é barrado antes de gravar qualquer coisa.
         abort_unless(app(ProfileContext::class)->canWriteAsCaregiver($membro->id), 403);
 
         if ($pedido !== null && $pedido->member_id !== $membro->id) {
             throw new InvalidArgumentException('Este pedido é de outra pessoa.');
+        }
+
+        if ($consulta !== null && $consulta->member_id !== $membro->id) {
+            throw new InvalidArgumentException('Este compromisso é de outra pessoa.');
         }
 
         if (! $this->available()) {
@@ -69,6 +74,7 @@ class HealthExamReadingService
         $leitura = HealthExamReading::create([
             'member_id' => $membro->id,
             'request_id' => $pedido?->id,
+            'appointment_id' => $consulta?->id,
             'status' => ProcessingStatus::Pending,
             'source_path' => (string) $pdf->store(config('cerne.documents.path').'/laudos/'.$perfilId, config('cerne.documents.disk')),
             'original_filename' => mb_substr($pdf->getClientOriginalName(), 0, 200),
@@ -153,6 +159,16 @@ class HealthExamReadingService
             $pedido = $atual->request_id !== null ? HealthExamRequest::query()->find($atual->request_id) : null;
             $laudo = app(HealthExamResultService::class)->save($membro, $pedido, $dados, $itemIds, $autor);
 
+            // O compromisso sem pedido que esperava este resultado fica resolvido (se ainda esperar: pode ter sido desfeito enquanto isso).
+            $previsao = app(HealthExamForecastService::class);
+            $consulta = $atual->appointment_id !== null ? $previsao->awaitingWithoutOrder($atual->appointment_id, $membro->id) : null;
+
+            if ($consulta !== null) {
+                $previsao->attachReport($consulta, $laudo);
+            }
+
+            $compromisso = $consulta?->id ?? $laudo->items()->whereNotNull('appointment_id')->value('appointment_id');
+
             if (Storage::disk(config('cerne.documents.disk'))->exists($caminho)) {
                 $documento = app(DocumentService::class)->adopt(config('cerne.documents.disk'), $caminho, $atual->original_filename, [
                     'category' => DocumentCategory::HealthExam->value,
@@ -162,7 +178,7 @@ class HealthExamReadingService
 
                 $documento->update([
                     'health_followup_id' => $pedido?->followup_id,
-                    'health_appointment_id' => $laudo->items()->whereNotNull('appointment_id')->value('appointment_id'),
+                    'health_appointment_id' => $compromisso,
                 ]);
                 $laudo->update(['document_id' => $documento->id]);
             }

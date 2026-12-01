@@ -904,7 +904,7 @@
             // vê o que é só do dono (ex.: trocar o QR de emergência).
             '[&_[data-write]]:hidden' => $context->isCaregiver() && ! $context->canWriteAsCaregiver(),
             '[&_[data-owner-only]]:hidden' => $context->isCaregiver(),
-        ])>
+        ]) data-modulo="{{ $moduloAtivo }}" @if ($context->isCaregiver() && ! $context->canWriteAsCaregiver()) data-so-leitura @endif>
             @if (session('status'))
                 <div class="mb-6 rounded-xl bg-brand-50 px-4 py-3 text-sm text-brand-900 ring-1 ring-brand-200 dark:bg-brand-500/10 dark:text-brand-200 dark:ring-brand-500/20">
                     {{ session('status') }}

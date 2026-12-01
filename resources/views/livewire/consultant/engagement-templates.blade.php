@@ -5,7 +5,7 @@
             <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">A sua metodologia em etapas, para aplicar ao passo a passo de cada cliente. Só você vê estes modelos.</p>
         </div>
         <div class="flex flex-wrap gap-2">
-            <button type="button" wire:click="copyDefault" class="btn-ghost px-3 py-1.5 text-sm">Copiar o roteiro padrão</button>
+            <x-acao icone="copiar" wire:click="copyDefault">Copiar o roteiro padrão</x-acao>
             <button type="button" wire:click="openForm" class="btn-secondary px-3 py-1.5 text-sm">Novo modelo</button>
         </div>
     </div>
@@ -23,10 +23,10 @@
                         <p class="truncate text-sm font-medium text-slate-800 dark:text-slate-200">{{ $linha['model']->name }}</p>
                         <p class="text-xs text-slate-500 dark:text-slate-400">{{ $linha['stages'] }} {{ $linha['stages'] === 1 ? 'etapa' : 'etapas' }}</p>
                     </div>
-                    <div class="flex gap-2">
-                        <button type="button" wire:click="openForm('{{ $linha['model']->id }}')" class="btn-secondary px-3 py-1.5 text-xs">Editar</button>
-                        <button type="button" wire:click="delete('{{ $linha['model']->id }}')" wire:confirm="Apagar este modelo? Os roteiros dos clientes que já o usam não mudam." class="btn-ghost px-3 py-1.5 text-xs text-red-700 dark:text-red-400">Apagar</button>
-                    </div>
+                    <x-acoes rodape class="w-full">
+                        <x-acao wire:click="openForm('{{ $linha['model']->id }}')">Editar</x-acao>
+                        <x-acao tipo="remover" wire:click="delete('{{ $linha['model']->id }}')" wire:confirm="Apagar este modelo? Os roteiros dos clientes que já o usam não mudam.">Apagar</x-acao>
+                    </x-acoes>
                 </li>
             @endforeach
         </ul>

@@ -24,8 +24,8 @@
                 {{ $regraAplicavelExistentes['quantidade'] === 1 ? 'lançamento já existente bate' : 'lançamentos já existentes batem' }}
                 com essa regra — aplicar a categorização a eles também, ou só nas próximas importações?
             </p>
-            <div class="flex shrink-0 gap-2">
-                <button wire:click="descartarAplicacaoAosExistentes" class="text-sm text-amber-700 hover:underline dark:text-amber-300">Só nas futuras</button>
+            <div class="flex shrink-0 gap-2 flex-wrap">
+                <x-acao icone="x" wire:click="descartarAplicacaoAosExistentes">Só nas futuras</x-acao>
                 <button wire:click="aplicarRegraAosExistentes" class="btn-primary px-3 py-1.5">Aplicar aos já existentes</button>
             </div>
         </div>
@@ -151,11 +151,11 @@
                             </p>
                         </div>
 
-                        <div class="flex shrink-0 items-center gap-3">
+                        <div class="flex shrink-0 items-center gap-3 flex-wrap">
                             @if ($confirmingDeleteExpenseRuleId === $regra->id)
                                 <span class="text-xs text-slate-500 dark:text-slate-400">Confirma?</span>
-                                <button wire:click="deleteExpenseRule('{{ $regra->id }}')" class="text-sm font-medium text-red-700 hover:underline dark:text-red-400">Sim</button>
-                                <button wire:click="cancelDeleteExpenseRule" class="text-sm text-slate-400 hover:text-slate-700 dark:hover:text-slate-300">Não</button>
+                                <x-acao tipo="remover" icone="certo" wire:click="deleteExpenseRule('{{ $regra->id }}')">Sim</x-acao>
+                                <x-acao icone="x" wire:click="cancelDeleteExpenseRule">Não</x-acao>
                             @else
                                 <div class="relative" x-data="{ open: false }" @click.outside="open = false">
                                     <button type="button" @click="open = !open" class="btn-ghost px-2 py-1.5" aria-label="Mais ações">
@@ -252,11 +252,11 @@
                             </p>
                         </div>
 
-                        <div class="flex shrink-0 items-center gap-3">
+                        <div class="flex shrink-0 items-center gap-3 flex-wrap">
                             @if ($confirmingDeleteIncomeRuleId === $regra->id)
                                 <span class="text-xs text-slate-500 dark:text-slate-400">Confirma?</span>
-                                <button wire:click="deleteIncomeRule('{{ $regra->id }}')" class="text-sm font-medium text-red-700 hover:underline dark:text-red-400">Sim</button>
-                                <button wire:click="cancelDeleteIncomeRule" class="text-sm text-slate-400 hover:text-slate-700 dark:hover:text-slate-300">Não</button>
+                                <x-acao tipo="remover" icone="certo" wire:click="deleteIncomeRule('{{ $regra->id }}')">Sim</x-acao>
+                                <x-acao icone="x" wire:click="cancelDeleteIncomeRule">Não</x-acao>
                             @else
                                 <div class="relative" x-data="{ open: false }" @click.outside="open = false">
                                     <button type="button" @click="open = !open" class="btn-ghost px-2 py-1.5" aria-label="Mais ações">

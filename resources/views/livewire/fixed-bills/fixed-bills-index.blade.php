@@ -335,9 +335,7 @@
                                 </button>
                                 {{-- Parcela de dívida não se pula aqui: ela continuaria em aberto na dívida. Consórcio tem "pulada" na própria dívida. --}}
                                 @unless ($conta->isFromDebt())
-                                    <button wire:click="skip('{{ $pagamento->id }}')" class="text-sm text-slate-400 hover:text-slate-700 dark:hover:text-slate-300">
-                                        Pular
-                                    </button>
+                                    <x-acao tipo="cancelar" wire:click="skip('{{ $pagamento->id }}')">Pular</x-acao>
                                 @endunless
                             @else
                                 <span class="text-sm tabular-nums text-slate-800 dark:text-slate-200">{{ Money::format($pagamento->effectiveAmount()) }}</span>
@@ -348,8 +346,8 @@
 
                             @if ($confirmingDeleteBillId === $conta->id)
                                 <span class="text-xs text-slate-500 dark:text-slate-400">Confirma?</span>
-                                <button wire:click="deleteBill('{{ $conta->id }}')" class="text-sm font-medium text-red-700 hover:underline dark:text-red-400">Sim</button>
-                                <button wire:click="cancelDeleteBill" class="text-sm text-slate-400 hover:text-slate-700 dark:hover:text-slate-300">Não</button>
+                                <x-acao tipo="remover" icone="certo" wire:click="deleteBill('{{ $conta->id }}')">Sim</x-acao>
+                                <x-acao icone="x" wire:click="cancelDeleteBill">Não</x-acao>
                             @else
                                 <div class="relative" x-data="{ open: false }" @click.outside="open = false">
                                     <button type="button" @click="open = !open" class="btn-ghost px-2 py-1.5" aria-label="Mais ações">
@@ -574,9 +572,7 @@
                                 <button wire:click="receive('{{ $ocorrencia->id }}')" class="btn-primary px-3 py-1.5">
                                     Receber
                                 </button>
-                                <button wire:click="skipIncome('{{ $ocorrencia->id }}')" class="text-sm text-slate-400 hover:text-slate-700 dark:hover:text-slate-300">
-                                    Pular
-                                </button>
+                                <x-acao tipo="cancelar" wire:click="skipIncome('{{ $ocorrencia->id }}')">Pular</x-acao>
                             @else
                                 <span class="text-sm tabular-nums text-slate-800 dark:text-slate-200">{{ Money::format($ocorrencia->effectiveAmount()) }}</span>
                                 @if ($ocorrencia->received_at)
@@ -586,8 +582,8 @@
 
                             @if ($confirmingDeleteIncomeId === $receita->id)
                                 <span class="text-xs text-slate-500 dark:text-slate-400">Confirma?</span>
-                                <button wire:click="deleteIncome('{{ $receita->id }}')" class="text-sm font-medium text-red-700 hover:underline dark:text-red-400">Sim</button>
-                                <button wire:click="cancelDeleteIncome" class="text-sm text-slate-400 hover:text-slate-700 dark:hover:text-slate-300">Não</button>
+                                <x-acao tipo="remover" icone="certo" wire:click="deleteIncome('{{ $receita->id }}')">Sim</x-acao>
+                                <x-acao icone="x" wire:click="cancelDeleteIncome">Não</x-acao>
                             @else
                                 <div class="relative" x-data="{ open: false }" @click.outside="open = false">
                                     <button type="button" @click="open = !open" class="btn-ghost px-2 py-1.5" aria-label="Mais ações">

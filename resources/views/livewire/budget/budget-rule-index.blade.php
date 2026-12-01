@@ -253,7 +253,7 @@
                 @endif
             </p>
             @if ($regra)
-                <button type="button" wire:click="deleteRule" wire:confirm="Remover esta versão da regra? Volta a valer a anterior, se houver." class="btn-ghost px-2 py-1 text-xs text-red-700 dark:text-red-400">Remover esta regra</button>
+                <x-acao tipo="remover" wire:click="deleteRule" wire:confirm="Remover esta versão da regra? Volta a valer a anterior, se houver.">Remover esta regra</x-acao>
             @endif
         </div>
     @endif

@@ -11,7 +11,7 @@
         <section class="card p-8 text-center" wire:poll.5s data-lendo>
             <p class="text-sm font-medium text-slate-800 dark:text-slate-200">Lendo o laudo...</p>
             <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">Pode levar alguns minutos. Você pode sair desta tela: avisamos quando terminar.</p>
-            <button type="button" data-write wire:click="discard" wire:confirm="Descartar este laudo?" class="mt-4 text-xs text-slate-400 hover:text-red-700">Descartar</button>
+            <x-acao tipo="remover" class="mt-4" data-write wire:click="discard" wire:confirm="Descartar este laudo?">Descartar</x-acao>
         </section>
     @elseif ($encerrada)
         <section class="card p-6 text-center">
@@ -88,11 +88,11 @@
                                 <label class="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                                     <input type="checkbox" wire:model.live="values.{{ $i }}.on" class="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"> guardar
                                 </label>
-                                <span class="flex items-center gap-3">
+                                <span class="flex items-center gap-3 flex-wrap">
                                     @if ($fora !== '')
                                         <span class="text-xs font-semibold text-orange-700 dark:text-orange-300" data-fora>{{ \App\Support\Health\ReferenceRange::flagLabel($fora) }}</span>
                                     @endif
-                                    <button type="button" wire:click="removeRow({{ $i }})" class="text-xs text-slate-400 hover:text-red-700">remover</button>
+                                    <x-acao tipo="remover" wire:click="removeRow({{ $i }})">Remover</x-acao>
                                 </span>
                             </div>
                             @if ($v['doubt'] !== '')

@@ -277,8 +277,8 @@
 
                             @if ($confirmingDeleteAccountId === $account->id)
                                 <span class="text-xs text-slate-500 dark:text-slate-400">Confirma?</span>
-                                <button wire:click="deleteAccount('{{ $account->id }}')" class="text-sm font-medium text-red-700 hover:underline dark:text-red-400">Sim</button>
-                                <button wire:click="cancelDeleteAccount" class="text-sm text-slate-400 hover:text-slate-700 dark:hover:text-slate-300">Não</button>
+                                <x-acao tipo="remover" icone="certo" wire:click="deleteAccount('{{ $account->id }}')">Sim</x-acao>
+                                <x-acao icone="x" wire:click="cancelDeleteAccount">Não</x-acao>
                             @else
                                 <div class="relative" x-data="{ open: false }" @click.outside="open = false">
                                     <button type="button" @click="open = !open" class="btn-ghost px-2 py-1.5" aria-label="Mais ações">
@@ -312,7 +312,7 @@
                                 <p class="truncate text-sm text-slate-600 dark:text-slate-300">{{ $account->bank_name }}</p>
                                 <p class="truncate text-xs text-slate-400">{{ $account->account_type->label() }}</p>
                             </div>
-                            <button wire:click="reactivateAccount('{{ $account->id }}')" class="btn-ghost px-2 py-1 text-xs">Reativar</button>
+                            <x-acao tipo="confirmar" icone="iniciar" wire:click="reactivateAccount('{{ $account->id }}')">Reativar</x-acao>
                         </li>
                     @endforeach
                 </ul>
@@ -368,8 +368,8 @@
 
                                 @if ($confirmingDeleteCardId === $card->id)
                                     <span class="text-xs text-slate-500 dark:text-slate-400">Confirma?</span>
-                                    <button wire:click="deleteCard('{{ $card->id }}')" class="text-sm font-medium text-red-700 hover:underline dark:text-red-400">Sim</button>
-                                    <button wire:click="cancelDeleteCard" class="text-sm text-slate-400 hover:text-slate-700 dark:hover:text-slate-300">Não</button>
+                                    <x-acao tipo="remover" icone="certo" wire:click="deleteCard('{{ $card->id }}')">Sim</x-acao>
+                                    <x-acao icone="x" wire:click="cancelDeleteCard">Não</x-acao>
                                 @else
                                     <div class="relative" x-data="{ open: false }" @click.outside="open = false">
                                         <button type="button" @click="open = !open" class="btn-ghost px-2 py-1.5" aria-label="Mais ações">
@@ -435,7 +435,7 @@
                                 <p class="truncate text-sm text-slate-600 dark:text-slate-300">{{ $card->displayName() }}</p>
                                 <p class="truncate text-xs text-slate-400">{{ $card->card_brand->label() }}</p>
                             </div>
-                            <button wire:click="reactivateCard('{{ $card->id }}')" class="btn-ghost px-2 py-1 text-xs">Reativar</button>
+                            <x-acao tipo="confirmar" icone="iniciar" wire:click="reactivateCard('{{ $card->id }}')">Reativar</x-acao>
                         </li>
                     @endforeach
                 </ul>

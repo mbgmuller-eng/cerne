@@ -60,12 +60,6 @@
                         <h2 class="font-display text-xl font-semibold text-slate-900 dark:text-white">@if ($escolhido->is_favorite)<span class="text-amber-600 dark:text-amber-400" title="Médico fixo">★</span> @endif{{ $escolhido->name }}</h2>
                         <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">{{ implode(' · ', array_filter([$escolhido->specialty, $escolhido->registry])) ?: 'Especialidade não informada' }} <x-registered-by :model="$escolhido" /></p>
                     </div>
-                    @if ($podeEditar)
-                        <div class="flex flex-wrap items-center gap-2">
-                            <button type="button" wire:click="toggleFavorite('{{ $escolhido->id }}')" class="btn-secondary px-3 py-1 text-xs">{{ $escolhido->is_favorite ? 'Tirar dos fixos' : 'Marcar como fixo' }}</button>
-                            <button type="button" wire:click="edit('{{ $escolhido->id }}')" class="btn-ghost px-2 py-1 text-xs">Editar</button>
-                        </div>
-                    @endif
                 </div>
 
                 <div class="space-y-0.5 text-sm text-slate-700 dark:text-slate-200">
@@ -109,15 +103,17 @@
                 @error('ficha') <p class="text-xs text-red-700 dark:text-red-400">{{ $message }}</p> @enderror
 
                 @if ($podeEditar)
-                    <div class="flex flex-wrap items-center gap-3 text-xs">
+                    <x-acoes rodape>
+                        <x-acao wire:click="edit('{{ $escolhido->id }}')">Editar</x-acao>
+                        <x-acao tipo="confirmar" wire:click="toggleFavorite('{{ $escolhido->id }}')">{{ $escolhido->is_favorite ? 'Tirar dos fixos' : 'Marcar como fixo' }}</x-acao>
                         @if ($confirmingDeleteId === $escolhido->id)
-                            <span class="text-slate-500 dark:text-slate-400">Consultas e pedidos continuam, com o nome escrito.</span>
-                            <button type="button" wire:click="remove('{{ $escolhido->id }}')" class="font-medium text-red-700 hover:underline dark:text-red-400">Excluir mesmo</button>
-                            <button type="button" wire:click="$set('confirmingDeleteId', null)" class="text-slate-400">Não</button>
+                            <span class="text-xs text-slate-500 dark:text-slate-400">Consultas e pedidos continuam, com o nome escrito.</span>
+                            <x-acao tipo="remover" wire:click="remove('{{ $escolhido->id }}')">Excluir mesmo</x-acao>
+                            <x-acao icone="x" wire:click="$set('confirmingDeleteId', null)">Não</x-acao>
                         @else
-                            <button type="button" wire:click="$set('confirmingDeleteId', '{{ $escolhido->id }}')" class="text-slate-400 hover:text-red-700">Excluir da lista</button>
+                            <x-acao tipo="remover" wire:click="$set('confirmingDeleteId', '{{ $escolhido->id }}')">Excluir da lista</x-acao>
                         @endif
-                    </div>
+                    </x-acoes>
                 @endif
             </section>
         @endif

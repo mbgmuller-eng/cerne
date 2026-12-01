@@ -7,7 +7,7 @@
                 <li wire:key="leitura-{{ $l->id }}">
                     {{ ($variasPessoas ?? false) ? $l->member->name.' · ' : '' }}{{ $l->original_filename }}:
                     {{ match ($l->status) { \App\Enums\ProcessingStatus::Completed => 'aguardando a sua revisão', \App\Enums\ProcessingStatus::Failed => 'não deu para ler', default => 'lendo' } }}
-                    <a href="{{ route('health.exams.reading', $l->id) }}" wire:navigate class="font-medium underline">abrir</a>
+                    <x-acao icone="abrir" :href="route('health.exams.reading', $l->id)" wire:navigate>Abrir</x-acao>
                 </li>
             @endforeach
         </ul>

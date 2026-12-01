@@ -76,9 +76,7 @@
                                     <span class="badge bg-brand-50 text-brand-800 ring-1 ring-brand-200 dark:bg-brand-500/10 dark:text-brand-300 dark:ring-brand-500/20 ml-1">{{ $convite->role->label() }}</span>
                                     <span class="text-xs text-slate-400">{{ $convite->email }} · expira {{ $convite->expires_at->diffForHumans() }}</span>
                                 </div>
-                                <button type="button" wire:click="reenviarConviteProfissional('{{ $convite->id }}')" wire:loading.attr="disabled" class="btn-ghost shrink-0 px-2 py-1 text-xs whitespace-nowrap">
-                                    Reenviar
-                                </button>
+                                <x-acao icone="enviar" class="shrink-0" wire:click="reenviarConviteProfissional('{{ $convite->id }}')" wire:loading.attr="disabled">Reenviar</x-acao>
                             </li>
                         @endforeach
                     </ul>
@@ -235,7 +233,7 @@
                             {{ $grupo['perfis']->count() }} {{ $grupo['perfis']->count() === 1 ? 'cliente' : 'clientes' }}
                         </span>
                         @unless ($grupo['consultor']->id === auth()->id())
-                            <button type="button" wire:click="pedirExclusao('{{ $grupo['consultor']->id }}')" class="text-sm text-red-700 hover:underline dark:text-red-400">Excluir</button>
+                            <x-acao tipo="remover" wire:click="pedirExclusao('{{ $grupo['consultor']->id }}')">Excluir</x-acao>
                         @endunless
                     </div>
                 </div>
@@ -300,8 +298,8 @@
                                 <td class="px-5 py-2.5 text-slate-500 dark:text-slate-400">{{ $u->created_at->format('d/m/Y') }}</td>
                                 <td class="px-5 py-2.5 text-right whitespace-nowrap">
                                     @unless ($u->id === auth()->id())
-                                        <button type="button" wire:click="pedirEntrada('{{ $u->id }}')" class="text-sm text-accent-700 hover:underline dark:text-accent-400">Entrar como</button>
-                                        <button type="button" wire:click="pedirExclusao('{{ $u->id }}')" class="ml-3 text-sm text-red-700 hover:underline dark:text-red-400">Excluir</button>
+                                        <x-acao icone="abrir" wire:click="pedirEntrada('{{ $u->id }}')">Entrar como</x-acao>
+                                        <x-acao tipo="remover" wire:click="pedirExclusao('{{ $u->id }}')">Excluir</x-acao>
                                     @endunless
                                 </td>
                             </tr>

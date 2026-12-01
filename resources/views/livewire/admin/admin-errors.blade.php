@@ -84,11 +84,11 @@
                                 <td class="px-3 py-3 text-xs whitespace-nowrap text-slate-500 dark:text-slate-400">{{ $erro->last_seen_at->diffForHumans() }}</td>
                                 <td class="px-5 py-3 text-right whitespace-nowrap">
                                     @if ($erro->status === 'new')
-                                        <button type="button" wire:click="resolver({{ $erro->id }})" class="text-sm font-medium text-accent-700 hover:underline dark:text-accent-400">Resolver</button>
-                                        <button type="button" wire:click="ignorar({{ $erro->id }})" class="ml-3 text-sm text-slate-500 hover:underline dark:text-slate-400">Ignorar</button>
+                                        <x-acao tipo="confirmar" wire:click="resolver({{ $erro->id }})">Resolver</x-acao>
+                                        <x-acao tipo="cancelar" icone="x" wire:click="ignorar({{ $erro->id }})">Ignorar</x-acao>
                                     @else
                                         <span class="mr-3 text-xs text-slate-400">{{ $erro->status === 'resolved' ? 'resolvido' : 'ignorado' }}</span>
-                                        <button type="button" wire:click="reabrir({{ $erro->id }})" class="text-sm text-slate-500 hover:underline dark:text-slate-400">Reabrir</button>
+                                        <x-acao tipo="desfazer" wire:click="reabrir({{ $erro->id }})">Reabrir</x-acao>
                                     @endif
                                 </td>
                             </tr>

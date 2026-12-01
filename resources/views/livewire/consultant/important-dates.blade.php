@@ -156,7 +156,7 @@
                                     <button type="button" wire:click="cancelAddingBirthdate" class="btn-ghost px-2 py-1 text-xs">Cancelar</button>
                                 </div>
                             @else
-                                <button type="button" wire:click="startAddingBirthdate('{{ $membro->id }}')" class="btn-ghost px-2 py-1 text-xs">+ Adicionar aniversário</button>
+                                <x-acao icone="mais" wire:click="startAddingBirthdate('{{ $membro->id }}')">+ Adicionar aniversário</x-acao>
                             @endif
                         </li>
                         @error('birthdateInput')

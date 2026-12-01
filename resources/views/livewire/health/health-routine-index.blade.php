@@ -50,17 +50,18 @@
                                 <x-registered-by :model="$escolhida" />
                             </p>
                         </div>
-                        <div class="flex items-center gap-2">
-                            <span class="rounded-full px-2.5 py-0.5 text-xs font-medium {{ $chips[$situacoes[$escolhida->id]->value] }}">{{ $situacoes[$escolhida->id]->label() }}</span>
-                            <button type="button" data-write wire:click="editRoutine('{{ $escolhida->id }}')" class="btn-ghost px-2 py-1 text-xs">Editar</button>
-                            @if ($confirmingDeleteId === $escolhida->id)
-                                <button type="button" data-write wire:click="delete('{{ $escolhida->id }}')" class="text-xs font-medium text-red-700 hover:underline dark:text-red-400">Excluir mesmo</button>
-                                <button type="button" wire:click="$set('confirmingDeleteId', null)" class="text-xs text-slate-400">Não</button>
-                            @else
-                                <button type="button" data-write wire:click="$set('confirmingDeleteId', '{{ $escolhida->id }}')" class="text-xs text-slate-400 hover:text-red-700">Excluir</button>
-                            @endif
-                        </div>
+                        <span class="rounded-full px-2.5 py-0.5 text-xs font-medium {{ $chips[$situacoes[$escolhida->id]->value] }}">{{ $situacoes[$escolhida->id]->label() }}</span>
                     </div>
+
+                    <x-acoes rodape>
+                        <x-acao data-write wire:click="editRoutine('{{ $escolhida->id }}')">Editar</x-acao>
+                        @if ($confirmingDeleteId === $escolhida->id)
+                            <x-acao tipo="remover" data-write wire:click="delete('{{ $escolhida->id }}')">Excluir mesmo</x-acao>
+                            <x-acao icone="x" wire:click="$set('confirmingDeleteId', null)">Não</x-acao>
+                        @else
+                            <x-acao tipo="remover" data-write wire:click="$set('confirmingDeleteId', '{{ $escolhida->id }}')">Excluir</x-acao>
+                        @endif
+                    </x-acoes>
 
                     <div>
                         <p class="eyebrow">Histórico por ciclo</p>
@@ -111,7 +112,7 @@
                                 @foreach ($consultas as $c)
                                     <li class="flex flex-wrap items-center justify-between gap-2 py-2" wire:key="ligada-{{ $c->id }}">
                                         <span class="min-w-0 text-sm text-slate-800 dark:text-slate-200">{{ $c->scheduled_at->format('d/m/Y') }} · {{ $c->title }} <span class="text-xs text-slate-400">({{ mb_strtolower($c->status->label()) }})</span></span>
-                                        <button type="button" data-write wire:click="unlinkAppointment('{{ $c->id }}')" class="text-xs text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">tirar desta rotina</button>
+                                        <x-acao tipo="cancelar" icone="x" data-write wire:click="unlinkAppointment('{{ $c->id }}')">Tirar desta rotina</x-acao>
                                     </li>
                                 @endforeach
                             </ul>

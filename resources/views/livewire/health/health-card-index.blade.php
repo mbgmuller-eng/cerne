@@ -37,7 +37,7 @@
                             @foreach ($allergies as $alergia)
                                 <li class="flex items-center justify-between gap-2 text-sm" wire:key="al-{{ $alergia->id }}">
                                     <span class="text-slate-700 dark:text-slate-300">{{ $alergia->description }} <x-registered-by :model="$alergia" /></span>
-                                    <button type="button" data-write wire:click="removeAllergy('{{ $alergia->id }}')" class="text-xs text-slate-400 hover:text-red-700 dark:hover:text-red-400">remover</button>
+                                    <x-acao tipo="remover" data-write wire:click="removeAllergy('{{ $alergia->id }}')">Remover</x-acao>
                                 </li>
                             @endforeach
                         </ul>
@@ -65,10 +65,10 @@
                                         <span @class(['shrink-0 rounded-full px-2 py-0.5 text-xs font-medium', 'bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-300' => $condicao->status->value === 'investigating', 'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300' => $condicao->status->value !== 'investigating'])>{{ $condicao->status->label() }}</span>
                                     </div>
                                     <p class="text-xs text-slate-400">{{ \App\Support\Health\HealthOrigins::labelOf($condicao) }}{{ $condicao->since_year ? ' · desde '.$condicao->since_year : '' }}{{ $condicao->exercise_care ? ' · pede cuidado no exercício' : '' }}</p>
-                                    <div data-write class="mt-0.5 flex gap-3">
-                                        <button type="button" wire:click="editCondition('{{ $condicao->id }}')" class="text-xs text-slate-500 underline dark:text-slate-400">editar</button>
-                                        <button type="button" wire:click="removeCondition('{{ $condicao->id }}')" wire:confirm="Excluir este problema da ficha?" class="text-xs text-slate-400 hover:text-red-700 dark:hover:text-red-400">remover</button>
-                                    </div>
+                                    <x-acoes class="mt-1.5" data-write>
+                                        <x-acao wire:click="editCondition('{{ $condicao->id }}')">Editar</x-acao>
+                                        <x-acao tipo="remover" wire:click="removeCondition('{{ $condicao->id }}')" wire:confirm="Excluir este problema da ficha?">Remover</x-acao>
+                                    </x-acoes>
                                 </li>
                             @endforeach
                         </ul>
@@ -123,7 +123,6 @@
                                             <p class="text-xs text-slate-400">Prescrito por {{ $remedio->prescriber }}</p>
                                         @endif
                                     </div>
-                                    <button type="button" data-write wire:click="editMedication('{{ $remedio->id }}')" class="btn-ghost shrink-0 px-2 py-1 text-xs">Editar</button>
                                 </div>
 
                                 @if ($remedio->changes->isNotEmpty())
@@ -154,6 +153,10 @@
                                     <input type="text" wire:model="medNoteText.{{ $remedio->id }}" class="input text-xs" placeholder="Adicionar observação ao histórico..." maxlength="500">
                                     <button type="submit" class="btn-ghost shrink-0 px-2 text-xs">Salvar</button>
                                 </form>
+
+                                <x-acoes rodape>
+                                    <x-acao data-write wire:click="editMedication('{{ $remedio->id }}')">Editar</x-acao>
+                                </x-acoes>
                             </li>
                         @endforeach
                     </ul>

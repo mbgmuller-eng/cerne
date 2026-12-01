@@ -32,7 +32,7 @@
                     @else
                         <dd class="mt-0.5 flex items-center gap-2 text-sm text-slate-800 dark:text-slate-200">
                             {{ $ownMember->birthdate?->format('d/m/Y') ?? 'Não cadastrado' }}
-                            <button type="button" wire:click="toggleOwnBirthdate" class="text-xs text-brand-700 hover:underline dark:text-brand-300">Editar</button>
+                            <x-acao wire:click="toggleOwnBirthdate">Editar</x-acao>
                         </dd>
                     @endif
                 </div>
@@ -127,7 +127,7 @@
                         @else
                             <dd class="mt-0.5 flex items-center gap-2 text-sm text-slate-800 dark:text-slate-200">
                                 {{ $partner->birthdate?->format('d/m/Y') ?? 'Não cadastrado' }}
-                                <button type="button" wire:click="togglePartnerBirthdate" class="text-xs text-brand-700 hover:underline dark:text-brand-300">Editar</button>
+                                <x-acao wire:click="togglePartnerBirthdate">Editar</x-acao>
                             </dd>
                         @endif
                     </div>

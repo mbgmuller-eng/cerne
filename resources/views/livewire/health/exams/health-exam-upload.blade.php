@@ -1,4 +1,4 @@
-<div data-write data-envio-laudo>
+<div data-write data-envio-laudo x-on:exam-upload-opened="$nextTick(() => $el.scrollIntoView({ behavior: 'smooth', block: 'center' }))">
     @if (! $open)
         <button type="button" wire:click="$set('open', true)" class="btn-secondary px-3 py-2 text-sm">Enviar laudo (PDF)</button>
     @else
@@ -6,7 +6,12 @@
             @if (! $disponivel)
                 <p class="text-sm text-slate-600 dark:text-slate-300">A leitura automática não está disponível agora. Digite o resultado à mão.</p>
             @else
-                @if ($pessoas->count() > 1)
+                @if ($doCompromisso)
+                    <p class="text-sm text-slate-700 dark:text-slate-200" data-laudo-do-compromisso>Laudo de <strong>{{ $doCompromisso->title }}</strong>, feito em {{ $doCompromisso->scheduled_at->format('d/m/Y') }}.</p>
+                @elseif ($dosExames->isNotEmpty())
+                    <p class="text-sm text-slate-700 dark:text-slate-200">Laudo de <strong>{{ $dosExames->pluck('name')->implode(', ') }}</strong>.</p>
+                @endif
+                @if ($pessoas->count() > 1 && ! $doCompromisso)
                     <div>
                         <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">De quem é o laudo</label>
                         <select wire:model="memberId" class="select mt-1.5 w-full">
@@ -29,7 +34,7 @@
                 @if ($disponivel)
                     <button type="submit" class="btn-primary px-3 py-1.5 text-sm" wire:loading.attr="disabled" wire:target="arquivo, send">Enviar para leitura</button>
                 @endif
-                <button type="button" wire:click="$set('open', false)" class="text-xs text-slate-400">Cancelar</button>
+                <x-acao icone="x" wire:click="$set('open', false)">Cancelar</x-acao>
             </div>
         </form>
     @endif

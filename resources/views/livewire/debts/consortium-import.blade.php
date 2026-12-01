@@ -44,10 +44,10 @@
 
                             @if ($leitura->processing_status === ProcessingStatus::Completed)
                                 <button type="button" wire:click="revisar('{{ $leitura->id }}')" class="btn-primary px-3 py-1.5 text-xs">Revisar</button>
-                                <button type="button" wire:click="descartar('{{ $leitura->id }}')" wire:confirm="Descartar esta leitura? O PDF enviado será apagado." class="btn-ghost px-2 py-1 text-xs text-red-700 dark:text-red-400">Descartar</button>
+                                <x-acao tipo="remover" wire:click="descartar('{{ $leitura->id }}')" wire:confirm="Descartar esta leitura? O PDF enviado será apagado.">Descartar</x-acao>
                             @elseif ($leitura->processing_status === ProcessingStatus::Failed)
-                                <button type="button" wire:click="tentarDeNovo('{{ $leitura->id }}')" class="btn-ghost px-2 py-1 text-xs">Tentar de novo</button>
-                                <button type="button" wire:click="descartar('{{ $leitura->id }}')" wire:confirm="Descartar esta leitura? O PDF enviado será apagado." class="btn-ghost px-2 py-1 text-xs text-red-700 dark:text-red-400">Descartar</button>
+                                <x-acao icone="trocar" wire:click="tentarDeNovo('{{ $leitura->id }}')">Tentar de novo</x-acao>
+                                <x-acao tipo="remover" wire:click="descartar('{{ $leitura->id }}')" wire:confirm="Descartar esta leitura? O PDF enviado será apagado.">Descartar</x-acao>
                             @endif
                         </div>
                     </li>
@@ -291,7 +291,7 @@
                 <p class="text-xs text-slate-400">Estas parcelas passam a constar como pagas com a data e o valor do extrato, sem criar despesa no fluxo de caixa (já foram pagas). O que ainda falta fica em aberto com a parcela atual. O PDF será apagado ao confirmar.</p>
 
                 <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4 dark:border-white/10">
-                    <button type="button" wire:click="descartar('{{ $reviewingId }}')" wire:confirm="Descartar esta leitura? O PDF enviado será apagado." class="btn-ghost px-3 py-1.5 text-xs text-red-700 dark:text-red-400">Descartar leitura</button>
+                    <x-acao tipo="remover" wire:click="descartar('{{ $reviewingId }}')" wire:confirm="Descartar esta leitura? O PDF enviado será apagado.">Descartar leitura</x-acao>
                     <button type="submit" class="btn-primary px-4 py-2 text-sm" wire:loading.attr="disabled" wire:target="confirmar">{{ $existente ? 'Atualizar consórcio' : 'Cadastrar consórcio' }}</button>
                 </div>
             </form>

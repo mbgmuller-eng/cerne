@@ -150,7 +150,7 @@ class HealthExamService
             }
 
             foreach ($itens as $item) {
-                $item->update(['appointment_id' => $consulta->id]);
+                $item->update(['appointment_id' => $consulta->id, 'result_expected_on' => null, 'result_ready' => false]);
             }
 
             return $consulta;

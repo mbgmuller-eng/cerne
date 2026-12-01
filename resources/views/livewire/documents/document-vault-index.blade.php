@@ -38,17 +38,15 @@
                     @endif
                 </nav>
 
-                <div class="flex shrink-0 items-center gap-3 text-xs">
+                <div class="flex shrink-0 items-center gap-3 text-xs flex-wrap">
                     @if ($temPastas)
-                        <button type="button" wire:click="alternarVerTodos" class="text-slate-500 hover:underline dark:text-slate-400">
-                            {{ $verTodos ? 'Voltar às pastas' : 'Ver todos os documentos' }}
-                        </button>
+                        <x-acao icone="olho" wire:click="alternarVerTodos">{{ $verTodos ? 'Voltar às pastas' : 'Ver todos os documentos' }}</x-acao>
                     @endif
                     @if ($podeGerenciarPastas && ! $verTodos)
                         @if ($pastaAtual)
-                            <button type="button" data-write wire:click="editFolder('{{ $pastaAtual->id }}')" class="text-slate-500 hover:underline dark:text-slate-400">Editar pasta</button>
+                            <x-acao data-write wire:click="editFolder('{{ $pastaAtual->id }}')">Editar pasta</x-acao>
                         @endif
-                        <button type="button" data-write wire:click="newFolder" class="font-medium text-documentos-800 hover:underline dark:text-documentos-200">+ Nova pasta</button>
+                        <x-acao icone="mais" data-write wire:click="newFolder">+ Nova pasta</x-acao>
                     @endif
                 </div>
             </div>
@@ -120,38 +118,20 @@
                             </p>
                             <p x-show="erro" x-cloak x-text="erro" class="mt-1 text-xs text-red-700 dark:text-red-400"></p>
                         </div>
-                        <div class="flex shrink-0 items-center gap-2">
+                        <div class="flex shrink-0 items-center gap-2 flex-wrap">
                             @if ($documento->mime_type === 'application/pdf')
                                 {{-- PDF: nenhum navegador (Android, desktop, iPhone) sabe renderizar
                                      PDF dentro de um elemento embutido — só em navegação de página
                                      inteira. Abre numa aba nova, deixando o visualizador nativo de
                                      cada aparelho cuidar disso; fechar/trocar de aba volta pro Cerne. --}}
-                                <a href="{{ route('documents.vault.file', $documento->id) }}" target="_blank" rel="noopener" class="btn-ghost px-2 py-1 text-xs">
-                                    Ver
-                                </a>
+                                <x-acao icone="olho" :href="route('documents.vault.file', $documento->id)" target="_blank" rel="noopener">Ver</x-acao>
                             @else
-                                <button
-                                    type="button"
-                                    @click="$store.documentViewer.abrir(@js(route('documents.vault.file', $documento->id)), @js($documento->title), @js($documento->original_filename))"
-                                    class="btn-ghost px-2 py-1 text-xs"
-                                >
-                                    Ver
-                                </button>
+                                <x-acao icone="olho" x-on:click="$store.documentViewer.abrir({{ \Illuminate\Support\Js::from(route('documents.vault.file', $documento->id)) }}, {{ \Illuminate\Support\Js::from($documento->title) }}, {{ \Illuminate\Support\Js::from($documento->original_filename) }})">Ver</x-acao>
                             @endif
-                            <button
-                                type="button"
-                                @click="baixar(@js(route('documents.vault.file', $documento->id)), @js($documento->original_filename))"
-                                :disabled="baixando"
-                                class="text-xs font-medium text-documentos-800 hover:underline disabled:opacity-60 dark:text-documentos-200"
-                            >
-                                <span x-show="!baixando">Baixar</span>
-                                <span x-show="baixando" x-cloak>Baixando...</span>
-                            </button>
+                            <x-acao icone="baixar" x-on:click="baixar({{ \Illuminate\Support\Js::from(route('documents.vault.file', $documento->id)) }}, {{ \Illuminate\Support\Js::from($documento->original_filename) }})" x-bind:disabled="baixando"><span x-show="!baixando">Baixar</span> <span x-show="baixando" x-cloak>Baixando...</span></x-acao>
                             @if ($podeGerenciar)
-                                <button type="button" data-write wire:click="editDocument('{{ $documento->id }}')" class="btn-ghost px-2 py-1 text-xs">Editar</button>
-                                <button type="button" data-write wire:click="delete('{{ $documento->id }}')" wire:confirm="Remover este documento?" class="text-xs text-slate-400 hover:text-red-700 dark:hover:text-red-400">
-                                    remover
-                                </button>
+                                <x-acao data-write wire:click="editDocument('{{ $documento->id }}')">Editar</x-acao>
+                                <x-acao tipo="remover" data-write wire:click="delete('{{ $documento->id }}')" wire:confirm="Remover este documento?">Remover</x-acao>
                             @endif
                         </div>
                     </li>
@@ -284,9 +264,7 @@
                 <div class="flex items-center gap-3">
                     <button type="submit" class="btn-primary flex-1">Salvar</button>
                     @if ($editingFolder)
-                        <button type="button" data-write wire:click="deleteFolder('{{ $editingFolderId }}')"
-                            wire:confirm="Remover esta pasta? Os documentos e as subpastas dela não são apagados: sobem para a pasta de cima."
-                            class="text-xs text-slate-400 hover:text-red-700 dark:hover:text-red-400">remover pasta</button>
+                        <x-acao tipo="remover" data-write wire:click="deleteFolder('{{ $editingFolderId }}')" wire:confirm="Remover esta pasta? Os documentos e as subpastas dela não são apagados: sobem para a pasta de cima.">Remover pasta</x-acao>
                     @endif
                 </div>
             </form>

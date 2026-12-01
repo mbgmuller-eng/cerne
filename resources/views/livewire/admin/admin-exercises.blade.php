@@ -40,8 +40,8 @@
                                 <td class="px-5 py-2.5 text-slate-500 dark:text-slate-400">{{ $sugestao->measure_type->label() }}</td>
                                 <td class="px-5 py-2.5 text-slate-500 dark:text-slate-400">pedido {{ $sugestao->times_suggested }} {{ $sugestao->times_suggested === 1 ? 'vez' : 'vezes' }}</td>
                                 <td class="px-5 py-2.5 text-right whitespace-nowrap">
-                                    <button type="button" wire:click="aprovarSugestao('{{ $sugestao->id }}')" class="text-sm font-medium text-accent-700 hover:underline dark:text-accent-400">Aprovar</button>
-                                    <button type="button" wire:click="dispensarSugestao('{{ $sugestao->id }}')" class="ml-3 text-sm text-slate-500 hover:underline dark:text-slate-400">Dispensar</button>
+                                    <x-acao tipo="confirmar" wire:click="aprovarSugestao('{{ $sugestao->id }}')">Aprovar</x-acao>
+                                    <x-acao tipo="cancelar" icone="x" wire:click="dispensarSugestao('{{ $sugestao->id }}')">Dispensar</x-acao>
                                 </td>
                             </tr>
                         @endforeach
@@ -89,14 +89,9 @@
                             </div>
 
                             <span class="whitespace-nowrap text-sm">
-                                <button type="button" wire:click="editar('{{ $exercicio->id }}')" class="text-slate-500 hover:underline dark:text-slate-400">Editar</button>
-                                <button type="button" wire:click="alternarAtivo('{{ $exercicio->id }}')" class="ml-3 text-slate-500 hover:underline dark:text-slate-400">{{ $exercicio->is_active ? 'Desativar' : 'Ativar' }}</button>
-                                <button
-                                    type="button"
-                                    wire:click="excluir('{{ $exercicio->id }}')"
-                                    wire:confirm="Excluir {{ $exercicio->name }} do catálogo? As fotos do catálogo também são apagadas. Os treinos que já usam esse exercício não mudam."
-                                    class="ml-3 text-red-700 hover:underline dark:text-red-400"
-                                >Excluir</button>
+                                <x-acao wire:click="editar('{{ $exercicio->id }}')">Editar</x-acao>
+                                <x-acao tipo="cancelar" icone="pausar" wire:click="alternarAtivo('{{ $exercicio->id }}')">{{ $exercicio->is_active ? 'Desativar' : 'Ativar' }}</x-acao>
+                                <x-acao tipo="remover" wire:click="excluir('{{ $exercicio->id }}')" wire:confirm="Excluir {{ $exercicio->name }} do catálogo? As fotos do catálogo também são apagadas. Os treinos que já usam esse exercício não mudam.">Excluir</x-acao>
                             </span>
                         </div>
                     @endforeach
@@ -152,9 +147,9 @@
                         <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">{{ $rotulo }}</label>
 
                         @if ($this->editando?->imageUrl($quadro) && ! $this->{$remover})
-                            <div class="mt-1.5 flex items-center gap-3">
+                            <div class="mt-1.5 flex items-center gap-3 flex-wrap">
                                 <img src="{{ $this->editando->imageUrl($quadro) }}" alt="" class="h-16 w-16 rounded-lg object-cover ring-1 ring-slate-200 dark:ring-white/10">
-                                <button type="button" wire:click="$set('{{ $remover }}', true)" class="btn-ghost px-2 py-1 text-xs text-red-700 dark:text-red-400">Remover</button>
+                                <x-acao tipo="remover" icone="x" wire:click="$set('{{ $remover }}', true)">Remover</x-acao>
                             </div>
                         @else
                             <input type="file" accept="image/*" wire:model="{{ $campo }}"

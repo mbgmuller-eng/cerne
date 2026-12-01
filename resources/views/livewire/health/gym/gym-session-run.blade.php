@@ -97,7 +97,7 @@
                     </span>
                     {{-- Só antes da primeira série: depois dela o exercício já tem registro neste treino. --}}
                     @if ($emAndamento && $qtd === 0)
-                        <button type="button" wire:click="openSwap('{{ $item->id }}')" class="btn-ghost px-2 py-1 text-xs">Trocar</button>
+                        <x-acao icone="trocar" wire:click="openSwap('{{ $item->id }}')">Trocar</x-acao>
                     @endif
                 </div>
             </div>
@@ -124,7 +124,7 @@
                     @endforeach
                 </ul>
                 @if ($emAndamento)
-                    <button type="button" wire:click="undoSet('{{ $item->id }}')" class="mt-1 text-xs text-slate-400 hover:underline">Desfazer última série</button>
+                    <x-acao tipo="desfazer" class="mt-1" wire:click="undoSet('{{ $item->id }}')">Desfazer última série</x-acao>
                 @endif
             @endif
 
@@ -269,9 +269,7 @@
             <button type="button" wire:click="finish" class="btn-primary sm:flex-1">
                 Finalizar treino <span class="opacity-75">({{ $totalSeries }} {{ $totalSeries === 1 ? 'série' : 'séries' }})</span>
             </button>
-            <button type="button" wire:click="discard" wire:confirm="Descartar este treino e todas as séries já registradas?" class="btn-ghost text-red-700 dark:text-red-400">
-                Descartar treino
-            </button>
+            <x-acao tipo="remover" wire:click="discard" wire:confirm="Descartar este treino e todas as séries já registradas?">Descartar treino</x-acao>
         </div>
     @else
         <a href="{{ route('health.gym.index') }}" wire:navigate class="btn-secondary inline-flex">Voltar à Academia</a>

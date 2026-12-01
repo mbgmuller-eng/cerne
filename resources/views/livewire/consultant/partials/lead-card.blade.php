@@ -125,14 +125,14 @@
             @endif
         @else
             @if ($seguros)
-                <button type="button" wire:click="openQuotes('{{ $lead->id }}')" class="btn-ghost px-2 py-1 text-xs whitespace-nowrap">Ver cotações</button>
+                <x-acao icone="olho" wire:click="openQuotes('{{ $lead->id }}')">Ver cotações</x-acao>
             @endif
         @endunless
 
         @if ($confirmingDeleteLeadId === $lead->id)
             <span class="text-xs text-slate-500 dark:text-slate-400">Confirma?</span>
-            <button wire:click="deleteLead('{{ $lead->id }}')" class="text-xs font-medium text-red-700 hover:underline dark:text-red-400">Sim</button>
-            <button wire:click="cancelDeleteLead" class="text-xs text-slate-400 hover:text-slate-700 dark:hover:text-slate-300">Não</button>
+            <x-acao tipo="remover" icone="certo" wire:click="deleteLead('{{ $lead->id }}')">Sim</x-acao>
+            <x-acao icone="x" wire:click="cancelDeleteLead">Não</x-acao>
         @else
             <div class="relative ml-auto" x-data="{ open: false, top: 0, right: 0 }" @click.outside="open = false" @scroll.window="open = false">
                 {{-- Menu fixo na tela: dentro do quadro que rola para o lado, um menu absoluto seria cortado. --}}

@@ -37,12 +37,12 @@
                                 @if ($r->payout_delay_days > 0) · paga {{ $r->payout_delay_days }} dias depois @endif
                             </p>
                         </div>
-                        <div class="flex items-center gap-1">
-                            <span class="mr-2 text-xs {{ $r->is_active ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-400' }}">{{ $r->is_active ? 'Ativa' : 'Pausada' }}</span>
-                            <button type="button" wire:click="openRuleForm('{{ $r->id }}')" class="btn-secondary px-3 py-1.5 text-xs">Editar</button>
-                            <button type="button" wire:click="toggleRule('{{ $r->id }}', {{ $r->is_active ? 'false' : 'true' }})" class="btn-ghost px-3 py-1.5 text-xs">{{ $r->is_active ? 'Pausar' : 'Reativar' }}</button>
-                            <button type="button" wire:click="deleteRule('{{ $r->id }}')" wire:confirm="Excluir esta regra? A previsão que dependia dela sai do livro." class="btn-ghost px-3 py-1.5 text-xs text-red-700 dark:text-red-400">Excluir</button>
-                        </div>
+                        <span class="text-xs {{ $r->is_active ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-400' }}">{{ $r->is_active ? 'Ativa' : 'Pausada' }}</span>
+                        <x-acoes rodape class="w-full">
+                            <x-acao wire:click="openRuleForm('{{ $r->id }}')">Editar</x-acao>
+                            <x-acao tipo="cancelar" icone="pausar" wire:click="toggleRule('{{ $r->id }}', {{ $r->is_active ? 'false' : 'true' }})">{{ $r->is_active ? 'Pausar' : 'Reativar' }}</x-acao>
+                            <x-acao tipo="remover" wire:click="deleteRule('{{ $r->id }}')" wire:confirm="Excluir esta regra? A previsão que dependia dela sai do livro.">Excluir</x-acao>
+                        </x-acoes>
                     </div>
                 @endforeach
             </div>
@@ -87,12 +87,12 @@
                                     <span class="text-emerald-700 dark:text-emerald-400">{{ $pct($c['percentual']) }} da carta · parcelas {{ $c['cronograma'] }}</span>
                                 @endif
                             </p>
-                            <div class="flex items-center gap-1">
-                                <button type="button" wire:click="openLinkForm('{{ $c['id'] }}')" class="btn-secondary px-3 py-1.5 text-xs">Editar</button>
-                                <button type="button" wire:click="toggleLink('{{ $c['id'] }}', {{ $c['ativo'] ? 'false' : 'true' }})" class="btn-ghost px-3 py-1.5 text-xs whitespace-nowrap">{{ $c['ativo'] ? 'Parar de contar' : 'Voltar a contar' }}</button>
-                                <button type="button" wire:click="deleteLink('{{ $c['id'] }}')" wire:confirm="Tirar este consórcio da lista? A previsão some; o que já foi recebido continua no livro." class="btn-ghost px-3 py-1.5 text-xs text-red-700 dark:text-red-400">Tirar</button>
-                            </div>
                         </div>
+                        <x-acoes rodape class="w-full">
+                                <x-acao wire:click="openLinkForm('{{ $c['id'] }}')">Editar</x-acao>
+                                <x-acao tipo="cancelar" icone="pausar" wire:click="toggleLink('{{ $c['id'] }}', {{ $c['ativo'] ? 'false' : 'true' }})">{{ $c['ativo'] ? 'Parar de contar' : 'Voltar a contar' }}</x-acao>
+                                <x-acao tipo="remover" icone="x" wire:click="deleteLink('{{ $c['id'] }}')" wire:confirm="Tirar este consórcio da lista? A previsão some; o que já foi recebido continua no livro.">Tirar</x-acao>
+                        </x-acoes>
                     </div>
                 @endforeach
             </div>

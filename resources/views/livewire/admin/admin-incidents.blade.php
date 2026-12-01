@@ -53,7 +53,7 @@
                             <span class="{{ $i->isOverdue() ? 'font-medium text-red-700 dark:text-red-400' : 'text-amber-700 dark:text-amber-400' }}">
                                 {{ $i->isOverdue() ? 'PRAZO VENCIDO em' : 'comunicar até' }} {{ $i->notificationDeadline()->format('d/m/Y') }}
                             </span>
-                            <button type="button" wire:click="marcarAnpd({{ $i->id }})" class="ml-2 text-accent-700 hover:underline dark:text-accent-400">Marcar como comunicada</button>
+                            <x-acao tipo="confirmar" wire:click="marcarAnpd({{ $i->id }})">Marcar como comunicada</x-acao>
                         @endif
                     </div>
                     <div>
@@ -62,7 +62,7 @@
                             <span class="text-slate-800 dark:text-slate-200">comunicadas em {{ $i->people_notified_at->format('d/m/Y') }}</span>
                         @else
                             <span class="text-slate-500">ainda não comunicadas</span>
-                            <button type="button" wire:click="marcarTitulares({{ $i->id }})" class="ml-2 text-accent-700 hover:underline dark:text-accent-400">Marcar como comunicadas</button>
+                            <x-acao tipo="confirmar" wire:click="marcarTitulares({{ $i->id }})">Marcar como comunicadas</x-acao>
                         @endif
                     </div>
                 </div>

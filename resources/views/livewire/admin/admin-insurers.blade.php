@@ -42,8 +42,8 @@
                                     <input type="color" wire:model="corAprovacao.{{ $seguradora->id }}" class="h-8 w-12 cursor-pointer rounded border-0 bg-transparent p-0">
                                 </td>
                                 <td class="px-5 py-2.5 text-right whitespace-nowrap">
-                                    <button type="button" wire:click="aprovar('{{ $seguradora->id }}')" class="text-sm font-medium text-accent-700 hover:underline dark:text-accent-400">Aprovar</button>
-                                    <button type="button" wire:click="dispensar('{{ $seguradora->id }}')" class="ml-3 text-sm text-slate-500 hover:underline dark:text-slate-400">Dispensar</button>
+                                    <x-acao tipo="confirmar" wire:click="aprovar('{{ $seguradora->id }}')">Aprovar</x-acao>
+                                    <x-acao tipo="cancelar" icone="x" wire:click="dispensar('{{ $seguradora->id }}')">Dispensar</x-acao>
                                 </td>
                             </tr>
                         @endforeach
@@ -96,13 +96,8 @@
                                 {{ $seguradora->name }}
                             </span>
                             <span class="whitespace-nowrap">
-                                <button type="button" wire:click="iniciarEdicao('{{ $seguradora->id }}')" class="text-sm text-slate-500 hover:underline dark:text-slate-400">Editar</button>
-                                <button
-                                    type="button"
-                                    wire:click="remover('{{ $seguradora->id }}')"
-                                    wire:confirm="Remover {{ $seguradora->name }} da lista? As apólices que já usam esse nome não mudam."
-                                    class="ml-3 text-sm text-red-700 hover:underline dark:text-red-400"
-                                >Remover</button>
+                                <x-acao wire:click="iniciarEdicao('{{ $seguradora->id }}')">Editar</x-acao>
+                                <x-acao tipo="remover" wire:click="remover('{{ $seguradora->id }}')" wire:confirm="Remover {{ $seguradora->name }} da lista? As apólices que já usam esse nome não mudam.">Remover</x-acao>
                             </span>
                         </div>
                     @endif

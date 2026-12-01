@@ -79,7 +79,7 @@
                             <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">Parte (%)</label>
                             <input type="text" inputmode="decimal" wire:model.live.blur="draft.groups.{{ $gi }}.percent" class="input mt-1.5">
                         </div>
-                        <button type="button" wire:click="removeGroup({{ $gi }})" wire:confirm="Tirar o grupo e os itens dele?" class="btn-ghost px-2 py-2 text-xs text-red-700 dark:text-red-400">Tirar grupo</button>
+                        <x-acao tipo="remover" wire:click="removeGroup({{ $gi }})" wire:confirm="Tirar o grupo e os itens dele?">Tirar grupo</x-acao>
                     </div>
 
                     <div class="mt-3 space-y-3">
@@ -106,7 +106,7 @@
                                     @else
                                         <div></div>
                                     @endif
-                                    <button type="button" wire:click="removeItem({{ $gi }}, {{ $ii }})" class="btn-ghost px-2 py-2 text-xs text-red-700 dark:text-red-400">Tirar</button>
+                                    <x-acao tipo="remover" icone="x" wire:click="removeItem({{ $gi }}, {{ $ii }})">Tirar</x-acao>
                                 </div>
 
                                 @if (($item['kind'] ?? 'percent') === 'fixed')

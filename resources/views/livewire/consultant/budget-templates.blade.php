@@ -37,11 +37,11 @@
                             <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Essencial / supérfluo / investimentos: {{ $resumo((array) $modelo->structure) }}</p>
                             <p class="mt-0.5 text-xs text-slate-400">Investimentos em {{ collect($modelo->structure['groups'] ?? [])->pluck('name')->implode(', ') ?: 'nenhum grupo' }}</p>
                         </div>
-                        <div class="flex shrink-0 flex-wrap gap-1">
-                            <button type="button" wire:click="openApply('{{ $modelo->id }}')" class="btn-secondary px-3 py-1.5 text-xs" data-apply-template>Aplicar a clientes</button>
-                            <button type="button" wire:click="edit('{{ $modelo->id }}')" class="btn-ghost px-2 py-1 text-xs">Editar</button>
-                            <button type="button" wire:click="delete('{{ $modelo->id }}')" wire:confirm="Excluir este modelo? As regras já aplicadas a clientes continuam como estão." class="btn-ghost px-2 py-1 text-xs text-red-700 dark:text-red-400">Excluir</button>
-                        </div>
+                        <x-acoes rodape class="w-full">
+                            <x-acao tipo="confirmar" wire:click="openApply('{{ $modelo->id }}')"  data-apply-template>Aplicar a clientes</x-acao>
+                            <x-acao wire:click="edit('{{ $modelo->id }}')">Editar</x-acao>
+                            <x-acao tipo="remover" wire:click="delete('{{ $modelo->id }}')" wire:confirm="Excluir este modelo? As regras já aplicadas a clientes continuam como estão.">Excluir</x-acao>
+                        </x-acoes>
                     </div>
                 </li>
             @endforeach

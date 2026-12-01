@@ -64,10 +64,10 @@
                         @endif
                         <x-gym.trains :exercicios="$treino->workoutExercises->map(fn ($i) => [$i->exercise->name, $i->exercise->muscle_group])->all()" />
                     </div>
-                    <div class="flex items-center gap-2 sm:gap-1">
+                    <div class="flex items-center gap-2 sm:gap-2 flex-wrap">
                         <button type="button" wire:click="moveWorkout('{{ $treino->id }}', -1)" @disabled($loop->first) class="btn-ghost w-10 border border-slate-200 px-0 py-2 text-sm disabled:opacity-30 sm:w-auto sm:px-2 sm:border-0 sm:px-2 sm:py-1 sm:text-xs dark:border-white/10" aria-label="Subir treino">↑</button>
                         <button type="button" wire:click="moveWorkout('{{ $treino->id }}', 1)" @disabled($loop->last) class="btn-ghost w-10 border border-slate-200 px-0 py-2 text-sm disabled:opacity-30 sm:w-auto sm:px-2 sm:border-0 sm:px-2 sm:py-1 sm:text-xs dark:border-white/10" aria-label="Descer treino">↓</button>
-                        <button type="button" wire:click="deleteWorkout('{{ $treino->id }}')" wire:confirm="Excluir {{ $treino->name }} e seus exercícios?" class="btn-ghost flex-1 border border-red-200 px-2 py-2 text-sm text-red-700 sm:flex-none sm:border-0 sm:px-2 sm:py-1 sm:text-xs dark:border-red-500/20 dark:text-red-400">Excluir treino</button>
+                        <x-acao tipo="remover" wire:click="deleteWorkout('{{ $treino->id }}')" wire:confirm="Excluir {{ $treino->name }} e seus exercícios?">Excluir treino</x-acao>
                     </div>
                 </div>
 
@@ -102,12 +102,12 @@
                                     </div>
                                 </div>
                                 {{-- No celular os botões descem para uma linha própria, com área de toque maior; a partir de sm ficam ao lado. --}}
-                                <div class="flex shrink-0 items-center gap-1.5 sm:gap-1">
+                                <div class="flex shrink-0 items-center gap-1.5 sm:gap-2 flex-wrap">
                                     <button type="button" wire:click="moveExercise('{{ $item->id }}', -1)" @disabled($loop->first) class="btn-ghost w-10 border border-slate-200 px-0 py-2 text-sm disabled:opacity-30 sm:w-auto sm:px-2 sm:border-0 sm:px-2 sm:py-1 sm:text-xs dark:border-white/10" aria-label="Subir exercício">↑</button>
                                     <button type="button" wire:click="moveExercise('{{ $item->id }}', 1)" @disabled($loop->last) class="btn-ghost w-10 border border-slate-200 px-0 py-2 text-sm disabled:opacity-30 sm:w-auto sm:px-2 sm:border-0 sm:px-2 sm:py-1 sm:text-xs dark:border-white/10" aria-label="Descer exercício">↓</button>
-                                    <button type="button" wire:click="openSwap('{{ $item->id }}')" class="btn-ghost flex-1 border border-slate-200 px-2 py-2 text-sm sm:flex-none sm:border-0 sm:px-2 sm:py-1 sm:text-xs dark:border-white/10">Trocar</button>
-                                    <button type="button" wire:click="editExercise('{{ $item->id }}')" class="btn-ghost flex-1 border border-slate-200 px-2 py-2 text-sm sm:flex-none sm:border-0 sm:px-2 sm:py-1 sm:text-xs dark:border-white/10">Editar</button>
-                                    <button type="button" wire:click="removeExercise('{{ $item->id }}')" wire:confirm="Remover {{ $item->exercise->name }} deste treino?" class="btn-ghost flex-1 border border-red-200 px-2 py-2 text-sm text-red-700 sm:flex-none sm:border-0 sm:px-2 sm:py-1 sm:text-xs dark:border-red-500/20 dark:text-red-400">Remover</button>
+                                    <x-acao icone="trocar" wire:click="openSwap('{{ $item->id }}')">Trocar</x-acao>
+                                    <x-acao wire:click="editExercise('{{ $item->id }}')">Editar</x-acao>
+                                    <x-acao tipo="remover" wire:click="removeExercise('{{ $item->id }}')" wire:confirm="Remover {{ $item->exercise->name }} deste treino?">Remover</x-acao>
                                 </div>
                             </li>
                         @endforeach
@@ -285,9 +285,9 @@
                     <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">Foto do exercício (opcional)</label>
 
                     @if ($exImageUrl && ! $removeImage)
-                        <div class="mt-1.5 flex items-center gap-3">
+                        <div class="mt-1.5 flex items-center gap-3 flex-wrap">
                             <img src="{{ $exImageUrl }}" alt="" class="h-16 w-16 rounded-lg object-cover ring-1 ring-slate-200 dark:ring-white/10">
-                            <button type="button" wire:click="$set('removeImage', true)" class="btn-ghost px-2 py-1 text-xs text-red-700 dark:text-red-400">Remover foto</button>
+                            <x-acao tipo="remover" wire:click="$set('removeImage', true)">Remover foto</x-acao>
                         </div>
                     @else
                         <input type="file" accept="image/*" wire:model="exImage"

@@ -20,7 +20,7 @@
         <p class="eyebrow">Já tem um laudo?</p>
         <p class="text-sm text-slate-600 dark:text-slate-300">Guarde também os de anos anteriores: eles entram na comparação.</p>
         <div class="flex flex-wrap items-start gap-2">
-            <livewire:health.exams.health-exam-upload />
+            <livewire:health.exams.health-exam-upload :appointment-id="$appointmentId" />
             <a data-write href="{{ route('health.exams.manual') }}" wire:navigate class="btn-ghost px-3 py-2 text-sm">Digitar à mão</a>
         </div>
     </section>
@@ -36,6 +36,9 @@
                 @php
                     $com = $p->items->filter(fn ($i) => $i->status() === \App\Enums\HealthExamItemStatus::Result)->count();
                     $sem = $p->items->filter(fn ($i) => $i->status() === \App\Enums\HealthExamItemStatus::Pending)->count();
+                    $feitos = $p->items->filter(fn ($i) => $i->status() === \App\Enums\HealthExamItemStatus::Done);
+                    $paraGuardar = $feitos->filter(fn ($i) => \App\Support\Health\ExamForecast::canStore($i->result_expected_on, $i->result_ready))->count();
+                    $proximo = $feitos->reject(fn ($i) => $i->result_ready)->pluck('result_expected_on')->filter()->filter(fn ($d) => $d->gt(today()))->sort()->first();
                 @endphp
                 <li wire:key="pedido-{{ $p->id }}">
                     <a href="{{ route('health.exams.show', $p->id) }}" wire:navigate class="card block p-4 hover:ring-2 hover:ring-saude-800 dark:hover:ring-saude-200">
@@ -44,6 +47,12 @@
                             <span class="flex flex-wrap gap-2">
                                 @if ($sem > 0)
                                     <span class="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-500/15 dark:text-amber-300">{{ $sem }} {{ $sem === 1 ? 'falta agendar' : 'faltam agendar' }}</span>
+                                @endif
+                                @if ($paraGuardar > 0)
+                                    <span class="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-500/15 dark:text-amber-300">{{ $paraGuardar }} para guardar</span>
+                                @endif
+                                @if ($proximo)
+                                    <span class="rounded-full bg-saude-200/40 px-2 py-0.5 text-xs font-medium text-saude-800 dark:bg-saude-800/40 dark:text-saude-200">Resultado previsto para {{ $proximo->format('d/m') }}</span>
                                 @endif
                                 <span class="rounded-full bg-saude-200/40 px-2 py-0.5 text-xs font-medium text-saude-800 dark:bg-saude-800/40 dark:text-saude-200">{{ $com }} de {{ $p->items->count() }} com resultado</span>
                             </span>

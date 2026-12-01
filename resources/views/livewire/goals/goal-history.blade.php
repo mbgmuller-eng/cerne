@@ -98,9 +98,9 @@
                                         <p class="truncate text-xs text-slate-500 dark:text-slate-400">{{ $l->note }}</p>
                                     @endif
                                 </div>
-                                <div class="flex shrink-0 gap-1">
-                                    <button type="button" wire:click="edit('{{ $l->id }}')" class="btn-ghost px-2 py-1 text-xs">Editar</button>
-                                    <button type="button" wire:click="delete('{{ $l->id }}')" wire:confirm="Excluir este lançamento?" class="btn-ghost px-2 py-1 text-xs text-red-700 dark:text-red-400">Excluir</button>
+                                <div class="flex shrink-0 gap-2 flex-wrap">
+                                    <x-acao wire:click="edit('{{ $l->id }}')">Editar</x-acao>
+                                    <x-acao tipo="remover" wire:click="delete('{{ $l->id }}')" wire:confirm="Excluir este lançamento?">Excluir</x-acao>
                                 </div>
                             </li>
                         @endforeach

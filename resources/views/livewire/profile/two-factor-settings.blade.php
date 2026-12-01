@@ -61,7 +61,7 @@
                                 <p class="text-sm text-slate-800 dark:text-slate-200">{{ $n->label }} @if ($n->id === $navegadorAtual) <span class="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] text-brand-800 dark:bg-brand-500/10 dark:text-brand-300">este navegador</span> @endif</p>
                                 <p class="text-xs text-slate-500 dark:text-slate-400">Confiado em {{ $n->created_at->format('d/m/Y') }} · último uso {{ $n->last_used_at?->format('d/m/Y') ?? 'nunca' }} · vence em {{ $n->expires_at->format('d/m/Y') }}</p>
                             </div>
-                            <button type="button" wire:click="revokeDevice('{{ $n->id }}')" wire:confirm="Tirar este navegador? Nele o código volta a ser pedido." class="btn-ghost px-2 py-1 text-xs text-red-700 dark:text-red-400">Tirar</button>
+                            <x-acao tipo="remover" icone="x" wire:click="revokeDevice('{{ $n->id }}')" wire:confirm="Tirar este navegador? Nele o código volta a ser pedido.">Tirar</x-acao>
                         </li>
                     @endforeach
                 </ul>

@@ -46,9 +46,9 @@
                                 @error('reply') <p class="text-xs text-red-700 dark:text-red-400">{{ $message }}</p> @enderror
                                 <div class="flex flex-wrap items-center gap-2">
                                     <button type="submit" class="btn-primary px-3 py-1.5 text-xs">Enviar</button>
-                                    <button type="button" wire:click="resolve('{{ $d->id }}')" class="btn-ghost px-3 py-1.5 text-xs">Marcar como resolvida</button>
+                                    <x-acao tipo="confirmar" wire:click="resolve('{{ $d->id }}')">Marcar como resolvida</x-acao>
                                     @if ($visitante->isConsultant() && ! $d->task_id)
-                                        <button type="button" wire:click="convertToTask('{{ $d->id }}')" class="btn-ghost px-3 py-1.5 text-xs">Transformar em tarefa</button>
+                                        <x-acao icone="mais" wire:click="convertToTask('{{ $d->id }}')">Transformar em tarefa</x-acao>
                                     @endif
                                 </div>
                             </form>

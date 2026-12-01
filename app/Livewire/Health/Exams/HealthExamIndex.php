@@ -8,7 +8,9 @@ use App\Livewire\Concerns\RequiresPersonalHealth;
 use App\Livewire\Health\Exams\Concerns\FindsExamPeople;
 use App\Models\HealthExamReading;
 use App\Models\HealthExamRequest;
+use App\Services\HealthExamForecastService;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 /** Exames: os pedidos com o andamento de cada um e os laudos esperando revisão. Mesma visibilidade da Agenda de Saúde. */
@@ -17,10 +19,17 @@ class HealthExamIndex extends Component
 {
     use FindsExamPeople, RequiresActiveProfile, RequiresPersonalHealth;
 
+    /** Veio de "Enviar laudo" num exame da Agenda sem pedido: o envio já abre ligado a ele. */
+    #[Locked]
+    public ?string $appointmentId = null;
+
     public function mount(): void
     {
         $this->redirectOrAbortWithoutProfile();
         $this->abortUnlessHealthParticipant();
+
+        $id = request()->query('compromisso');
+        $this->appointmentId = is_string($id) && $id !== '' ? app(HealthExamForecastService::class)->awaitingWithoutOrder($id)?->id : null;
     }
 
     public function render()

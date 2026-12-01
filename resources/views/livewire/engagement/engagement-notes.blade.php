@@ -27,7 +27,7 @@
                             <p class="mt-1 whitespace-pre-line text-sm text-slate-700 dark:text-slate-300">{{ $n->body }}</p>
                         </div>
                         @if ($n->author_user_id === $visitante->userId)
-                            <button type="button" wire:click="delete('{{ $n->id }}')" wire:confirm="Apagar esta nota?" class="btn-ghost shrink-0 px-2 py-1 text-xs text-red-700 dark:text-red-400">Apagar</button>
+                            <x-acao tipo="remover" class="shrink-0" wire:click="delete('{{ $n->id }}')" wire:confirm="Apagar esta nota?">Apagar</x-acao>
                         @endif
                     </div>
                 </li>
@@ -42,12 +42,12 @@
         <ul class="mt-2 divide-y divide-slate-100 dark:divide-white/10">
             @foreach ($privadas as $n)
                 <li class="py-3" wire:key="nota-privada-{{ $n->id }}">
-                    <div class="flex items-start justify-between gap-3">
+                    <div class="flex items-start justify-between gap-3 flex-wrap">
                         <div class="min-w-0">
                             <p class="text-xs text-slate-500 dark:text-slate-400">{{ $n->created_at->format('d/m/Y H:i') }}</p>
                             <p class="mt-1 whitespace-pre-line text-sm text-slate-700 dark:text-slate-300">{{ $n->body }}</p>
                         </div>
-                        <button type="button" wire:click="delete('{{ $n->id }}')" wire:confirm="Apagar esta nota privada?" class="btn-ghost shrink-0 px-2 py-1 text-xs text-red-700 dark:text-red-400">Apagar</button>
+                        <x-acao tipo="remover" class="shrink-0" wire:click="delete('{{ $n->id }}')" wire:confirm="Apagar esta nota privada?">Apagar</x-acao>
                     </div>
                 </li>
             @endforeach

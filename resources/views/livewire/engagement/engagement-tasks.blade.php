@@ -54,11 +54,11 @@
                         @endif
                         <button type="button" wire:click="openAttach('task', '{{ $t->id }}')" class="btn-ghost px-2 py-1 text-xs">Anexar</button>
                         @if ($t->due_date)
-                            <a href="{{ route('engagement.task.ics', $t->id) }}" class="btn-ghost px-2 py-1 text-xs">Agenda</a>
+                            <x-acao icone="calendario" :href="route('engagement.task.ics', $t->id)">Agenda</x-acao>
                         @endif
                         @if ($podeMexer)
-                            <button type="button" wire:click="openForm('{{ $t->id }}')" class="btn-ghost px-2 py-1 text-xs">Editar</button>
-                            <button type="button" wire:click="delete('{{ $t->id }}')" wire:confirm="Apagar esta tarefa?" class="btn-ghost px-2 py-1 text-xs text-red-700 dark:text-red-400">Apagar</button>
+                            <x-acao wire:click="openForm('{{ $t->id }}')">Editar</x-acao>
+                            <x-acao tipo="remover" wire:click="delete('{{ $t->id }}')" wire:confirm="Apagar esta tarefa?">Apagar</x-acao>
                         @endif
                     </div>
                 </li>
@@ -76,7 +76,7 @@
                         <span class="flex shrink-0 items-center gap-2 text-slate-400">
                             {{ $t->completed_at?->format('d/m') }}
                             @if ($visitante->isConsultant() || $t->created_by_user_id === $visitante->userId || $t->owner === \App\Enums\EngagementTaskOwner::Client)
-                                <button type="button" wire:click="setStatus('{{ $t->id }}', 'todo')" class="underline">reabrir</button>
+                                <x-acao tipo="desfazer" wire:click="setStatus('{{ $t->id }}', 'todo')">Reabrir</x-acao>
                             @endif
                         </span>
                     </li>

@@ -3,6 +3,7 @@
 use App\Services\FamilyNotifier;
 use App\Services\FixedBillService;
 use App\Services\HealthAppointmentService;
+use App\Services\HealthExamForecastService;
 use App\Services\HealthCareItemService;
 use App\Services\ImportantDatesService;
 use App\Services\InvestmentSnapshotService;
@@ -115,8 +116,10 @@ Schedule::call(function (): void {
 // nunca pro consultor (ver HealthAppointmentService::recipientsFor()).
 Schedule::call(function (): void {
     $notificados = app(HealthAppointmentService::class)->notifyUpcoming();
+    // No dia previsto para o resultado de um exame, quem recebe o lembrete das consultas é avisado (uma vez por compromisso e data).
+    $resultados = app(HealthExamForecastService::class)->notifyExpected();
 
-    logger()->info('Agenda de saúde', ['notificados' => $notificados]);
+    logger()->info('Agenda de saúde', ['notificados' => $notificados, 'resultados_previstos' => $resultados]);
 })->dailyAt('03:35')->name('agenda-saude')->withoutOverlapping();
 
 // Cuidados e itens de saúde (filtro do aparelho auditivo, palmilha...): avisa no dia

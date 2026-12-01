@@ -71,11 +71,11 @@
                             <p class="text-slate-600 dark:text-slate-300">{{ $i['minutes'] }} min · {{ $i['effort'] !== null ? 'esforço '.$i['effort'] : 'sem esforço' }}{{ $i['pain'] !== null ? ' · dor '.$i['pain'] : '' }}</p>
                             <div class="mt-1 flex flex-wrap items-center gap-2">
                                 <span class="rounded-full bg-emerald-100 px-2 py-0.5 font-medium text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-300">Feito</span>
-                                <button type="button" wire:click="openEdit('{{ $i['record_id'] }}')" class="text-slate-500 underline dark:text-slate-400">{{ $i['effort'] === null ? 'informar esforço' : 'corrigir' }}</button>
+                                <x-acao wire:click="openEdit('{{ $i['record_id'] }}')">{{ $i['effort'] === null ? 'Informar esforço' : 'Corrigir' }}</x-acao>
                             </div>
                         @elseif ($i['status'] === 'skipped')
                             <p class="text-slate-500 line-through">Não feito</p>
-                            <button type="button" wire:click="undoSkip('{{ $i['record_id'] }}')" class="text-slate-500 underline dark:text-slate-400">desfazer</button>
+                            <x-acao tipo="desfazer" wire:click="undoSkip('{{ $i['record_id'] }}')">Desfazer</x-acao>
                         @else
                             <p class="text-slate-500 dark:text-slate-400">{{ $i['minutes'] }} min · previsto{{ $i['fixed'] ? ' · fixo' : '' }}</p>
                             @if ($i['movable'])
@@ -88,9 +88,9 @@
                                 @if ($data->lte($hoje))
                                     <button type="button" wire:click="openDone('{{ $i['ref'] }}')" class="btn-primary px-2.5 py-1 text-xs">Fiz</button>
                                 @endif
-                                <button type="button" wire:click="skip('{{ $i['ref'] }}')" class="text-slate-500 underline dark:text-slate-400">não {{ $data->lte($hoje) ? 'fiz' : 'vou' }}</button>
+                                <x-acao tipo="cancelar" wire:click="skip('{{ $i['ref'] }}')">Não {{ $data->lte($hoje) ? 'fiz' : 'vou' }}</x-acao>
                                 @if ($i['workout_id'])
-                                    <a href="{{ route('health.gym.workout', $i['workout_id']) }}" wire:navigate class="text-saude-800 underline dark:text-saude-200">ver treino</a>
+                                    <x-acao icone="olho" :href="route('health.gym.workout', $i['workout_id'])" wire:navigate>Ver treino</x-acao>
                                 @endif
                             </div>
                         @endif
@@ -131,7 +131,7 @@
             <div class="flex flex-wrap items-center gap-3">
                 <button type="submit" class="btn-primary px-4 py-2 text-sm">Salvar alterações</button>
                 @if ($editando->gym_session_id === null)
-                    <button type="button" wire:click="deleteRecord('{{ $editando->id }}')" wire:confirm="Excluir este registro?" class="text-xs text-slate-400 hover:text-red-700">Excluir registro</button>
+                    <x-acao tipo="remover" wire:click="deleteRecord('{{ $editando->id }}')" wire:confirm="Excluir este registro?">Excluir registro</x-acao>
                 @else
                     <span class="text-xs text-slate-400">Vem do treino feito na Academia.</span>
                 @endif

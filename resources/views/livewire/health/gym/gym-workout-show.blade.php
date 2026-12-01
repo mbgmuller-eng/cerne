@@ -8,7 +8,7 @@
                 <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">{{ $treino->focus }}</p>
             @endif
         </div>
-        <a href="{{ route('health.gym.plan') }}" wire:navigate class="btn-ghost shrink-0 text-xs">Editar plano</a>
+        <x-acao class="shrink-0" :href="route('health.gym.plan')" wire:navigate>Editar plano</x-acao>
     </div>
 
     @if ($inProgress && $inProgress->workout_id === $treino->id)

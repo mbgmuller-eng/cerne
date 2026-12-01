@@ -34,7 +34,7 @@
     @else
         <ul class="grid gap-3 lg:grid-cols-2">
             @foreach ($goals as $objetivo)
-                <li class="card p-5" data-goal-card>
+                <li class="card min-w-0 p-5" data-goal-card>
                     <div class="flex items-start gap-4">
                         <x-anel-progresso :pct="$objetivo->progressPercentage()" :cor="$objetivo->isAchieved() ? 'text-emerald-600 dark:text-emerald-400' : 'text-brand-700 dark:text-brand-400'" />
                     <div class="flex min-w-0 flex-1 flex-wrap items-start justify-between gap-3">
@@ -98,15 +98,15 @@
                         </p>
                     @endif
 
-                    <div class="mt-3 flex flex-wrap justify-end gap-1">
+                    <x-acoes rodape>
                         @if (! $objetivo->isAchieved())
-                            <button type="button" wire:click="markAchieved('{{ $objetivo->id }}')" wire:confirm="Marcar este objetivo como conquistado?" class="btn-ghost px-2 py-1 text-xs">Marcar como conquistado</button>
+                            <x-acao tipo="confirmar" wire:click="markAchieved('{{ $objetivo->id }}')" wire:confirm="Marcar este objetivo como conquistado?">Marcar como conquistado</x-acao>
                         @endif
                         @if ($objetivo->acceptsContributions())
-                            <button type="button" wire:click="$dispatch('open-goal-history', { id: '{{ $objetivo->id }}' })" class="btn-secondary px-2 py-1 text-xs" data-open-goal-history>Aportes</button>
+                            <x-acao icone="dinheiro" wire:click="$dispatch('open-goal-history', { id: '{{ $objetivo->id }}' })"  data-open-goal-history>Aportes</x-acao>
                         @endif
-                        <button type="button" wire:click="edit('{{ $objetivo->id }}')" class="btn-ghost px-2 py-1 text-xs">Editar</button>
-                    </div>
+                        <x-acao wire:click="edit('{{ $objetivo->id }}')">Editar</x-acao>
+                    </x-acoes>
                 </li>
             @endforeach
         </ul>
@@ -121,10 +121,10 @@
                 @foreach ($achieved as $objetivo)
                     <li class="flex flex-wrap items-center justify-between gap-2 px-5 py-3" wire:key="conquistado-{{ $objetivo->id }}">
                         <p class="text-sm text-slate-600 dark:text-slate-300">{{ $objetivo->name }}</p>
-                        <div class="flex items-center gap-2">
+                        <div class="flex items-center gap-2 flex-wrap">
                             <p class="text-sm tabular-nums text-slate-500 dark:text-slate-400">{{ Money::format($objetivo->estimated_value) }}</p>
-                            <button type="button" wire:click="reopen('{{ $objetivo->id }}')" class="btn-ghost px-2 py-1 text-xs">Reabrir</button>
-                            <button type="button" wire:click="edit('{{ $objetivo->id }}')" class="btn-ghost px-2 py-1 text-xs">Editar</button>
+                            <x-acao tipo="desfazer" wire:click="reopen('{{ $objetivo->id }}')">Reabrir</x-acao>
+                            <x-acao wire:click="edit('{{ $objetivo->id }}')">Editar</x-acao>
                         </div>
                     </li>
                 @endforeach
@@ -274,7 +274,7 @@
 
             <div class="flex flex-wrap items-center justify-between gap-3">
                 @if ($editingId)
-                    <button type="button" wire:click="delete('{{ $editingId }}')" wire:confirm="Excluir este objetivo? Isso não apaga o investimento nem o consórcio ligados a ele." class="btn-ghost px-3 py-1.5 text-xs text-red-700 dark:text-red-400">Excluir objetivo</button>
+                    <x-acao tipo="remover" wire:click="delete('{{ $editingId }}')" wire:confirm="Excluir este objetivo? Isso não apaga o investimento nem o consórcio ligados a ele.">Excluir objetivo</x-acao>
                 @else
                     <span></span>
                 @endif

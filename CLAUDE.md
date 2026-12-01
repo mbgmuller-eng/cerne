@@ -127,7 +127,7 @@ Todas idempotentes (regra 4). O cron da Hostinger chama `schedule:run` a cada mi
 | `parcelas-de-dividas` | 03:45 | avisa parcela de financiamento, empréstimo ou consórcio a vencer, a em atraso (a quem deve no 1º dia e uma semana depois; ao consultor do cliente uma vez, com uma semana; até 45 dias de atraso) e a data de reajuste da carta do consórcio (índice único por usuário e parcela em `engagement_reminders`, via `ReminderLedger`) |
 | `cotacoes-moedas` | 03:00 | cotação de USDT, BTC e ETH em reais (CoinGecko, depois Binance, depois AwesomeAPI) e novo valor em reais dos investimentos nessas moedas (`CurrencyRateService`; índice único `currency_rates(currency, rate_date)`) |
 | `snapshots` | dia 1, 03:30 | foto mensal dos investimentos |
-| `agenda-saude`, `cuidados-saude` | 03:35 | avisos de saúde |
+| `agenda-saude`, `cuidados-saude` | 03:35 | avisos de saúde; `agenda-saude` também avisa no dia previsto para o resultado de um exame (`HealthExamForecastService::notifyExpected`; `engagement_reminders`, tipo `due_AAAA-MM-DD`) |
 | `rotinas-saude` | 03:37 | avisa o check-up ou rotina que vence em 60 dias ou hoje, sem compromisso marcado (`HealthRoutineService::notifyDue`) |
 | cobrança (`lembrete-pix`, `pix-automatico-*`, `nota-fiscal-pendentes`, `lembrete-fim-do-teste`, `aviso-acesso-encerrando`) | 03:35 a 04:00 | assinatura e Asaas |
 | `acompanhamento-roteiro` | 06:30 | reavalia os itens automáticos do passo a passo dos clientes com vínculo ativo (só grava o que mudou de estado) |
@@ -664,6 +664,28 @@ Telas em `/saude/exames` (`App\Livewire\Health\Exams`), serviços `HealthExamSer
   descartar apaga; nunca revisado sai em 90 dias (`DataRetentionService`). Teto por perfil e por dia (`cerne.ai.exam_reads_per_day`, falha e descarte contam). A instrução manda tratar o documento como dado e não copiar dados que identificam o paciente. A tela avisa, antes do envio, que o arquivo vai à Anthropic.
   Sem `ANTHROPIC_API_KEY` o envio é recusado (digita-se à mão). Falha na leitura deixa digitar, e o PDF vai junto ao salvar. Mensagem técnica fica no acompanhamento de erros.
 - **Mesma visibilidade da Agenda** (`IsCoupleHealthData` nos quatro models novos), inclusive pessoa acompanhada (rotas no `RestrictCareContext`). O arquivo não passa pela trava do model: `HealthExamReadingService::request/confirm` barram quem só lê ANTES de gravar.
+
+### Quando sai o resultado do exame (Saúde)
+
+`HealthExamForecastService`, painel único `partials/exam-forecast` com o trait `EditsExamForecast` (Agenda e pedido). Teste: `HealthExamForecastTest`. Decisões do dono em 2026-12-01. Regras:
+
+- **Só se pergunta depois de confirmado**: compromisso do tipo exame, "Realizada" (pela Agenda ou pelo próprio pedido, `HealthExamShow::confirmDone`). Consulta não pergunta. Desfazer ou marcar outra situação apaga a previsão; marcar data de novo também.
+- **A data é de cada exame do pedido** (`health_exam_items.result_expected_on` / `result_ready`); no exame marcado direto na Agenda, **sem pedido**, é do compromisso, que aponta o resultado guardado (`result_report_id`; sem isso esperaria para sempre).
+  O envio do PDF e a digitação abertos pela Agenda levam o compromisso (`health_exam_readings.appointment_id`); ele só fica resolvido quando a pessoa **salva a revisão** (regra 5).
+- "Algum exame não foi feito?" só na primeira resposta: o marcado sai do compromisso e volta a "falta agendar". Todos de fora é recusado (é "Não foi realizada").
+- A situação por extenso e o "já dá para guardar" são calculados (`App\Support\Health\ExamForecast`), nunca gravados.
+- **O aviso sai só no dia previsto** (data de hoje ou passada informada na tela não gera aviso, e a tela diz isso), para quem recebe o lembrete das consultas da pessoa, uma vez por compromisso e data.
+- No pedido, "Selecionar todos" marca só o que espera data.
+
+### Botões de ação (`<x-acao>`)
+
+Padrão aprovado pelo dono em 2026-12-01 ("estilo B no rodapé do cartão"), no app inteiro. Teste: `ActionButtonsTest`. Regras:
+
+- **Ação sobre um item é `<x-acao>`** (contorno neutro; a cor do sentido aparece ao passar o mouse, no toque, no foco e em `aria-pressed`), nunca texto solto. `tipo`: `editar` (azul; na Saúde, roxo, por `data-modulo` no `<main>`), `confirmar` (verde), `desfazer` (amarelo), `cancelar` (laranja), `remover` (vermelho). `icone` troca o desenho.
+- **Em cartão, vai no rodapé** (`<x-acoes rodape>`); em linha de lista ou tabela, fica na linha, num contêiner com `flex-wrap`. Rótulo sempre começa em maiúscula.
+- **Continuam como estão**: o botão principal de um formulário (`btn-primary`), "Cancelar"/"Fechar" de formulário e janela, os itens dos menus de três pontinhos e os links de navegação.
+- **Dentro da tag do componente o Blade não compila diretivas** (`@js`, `@disabled`), `@click` some e `:disabled` vira PHP: use `{{ \Illuminate\Support\Js::from(...) }}`, `x-on:click` e `x-bind:disabled`.
+- `data-write` continua escondendo a ação de quem só lê; com `data-so-leitura` no `<main>`, o rodapé que ficaria vazio some junto.
 
 ### Médicos e profissionais (Saúde)
 

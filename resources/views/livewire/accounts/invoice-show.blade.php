@@ -42,12 +42,10 @@
 
                 @if ($confirmingUnpay)
                     <span class="text-xs">Confirma o estorno?</span>
-                    <button wire:click="unpay" class="text-sm font-medium text-red-700 hover:underline dark:text-red-400">Sim</button>
-                    <button wire:click="$set('confirmingUnpay', false)" class="text-sm text-brand-700 hover:underline dark:text-brand-300">Não</button>
+                    <x-acao tipo="remover" icone="certo" wire:click="unpay">Sim</x-acao>
+                    <x-acao icone="x" wire:click="$set('confirmingUnpay', false)">Não</x-acao>
                 @else
-                    <button wire:click="$set('confirmingUnpay', true)" class="text-xs font-medium text-brand-700 hover:underline dark:text-brand-300">
-                        Estornar pagamento
-                    </button>
+                    <x-acao tipo="desfazer" wire:click="$set('confirmingUnpay', true)">Estornar pagamento</x-acao>
                 @endif
             </div>
         </div>

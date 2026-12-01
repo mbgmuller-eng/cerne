@@ -104,6 +104,7 @@ class HealthAppointmentChanged extends Notification implements ShouldBeEncrypted
                 'heading' => $this->heading,
                 'message' => $this->message,
                 'url' => $this->link($notifiable),
+                'buttonLabel' => 'Abrir a Agenda de Saúde',
             ]);
     }
 

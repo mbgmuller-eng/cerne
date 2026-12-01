@@ -15,9 +15,9 @@
     </span>
 
     @if ($consulta->escort_user_id !== $eu)
-        <button type="button" wire:click="takeEscort('{{ $consulta->id }}')" class="font-medium text-saude-800 hover:underline dark:text-saude-200">Eu levo</button>
+        <x-acao tipo="confirmar" wire:click="takeEscort('{{ $consulta->id }}')">Eu levo</x-acao>
     @else
-        <button type="button" wire:click="releaseEscort('{{ $consulta->id }}')" class="text-slate-400 hover:underline dark:text-slate-500">Não posso mais</button>
+        <x-acao tipo="cancelar" icone="x" wire:click="releaseEscort('{{ $consulta->id }}')">Não posso mais</x-acao>
     @endif
 
     @if ($podeEscalar && $participantes->count() > 1)

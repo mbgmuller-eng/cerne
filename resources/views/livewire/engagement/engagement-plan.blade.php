@@ -47,11 +47,11 @@
                             </span>
                         </button>
                         @if ($editing)
-                            <span class="flex shrink-0 items-center gap-1">
+                            <span class="flex shrink-0 items-center gap-2 flex-wrap">
                                 <button type="button" wire:click="moveStage('{{ $etapa->id }}', -1)" class="btn-ghost px-2 py-1 text-xs" aria-label="Subir etapa">↑</button>
                                 <button type="button" wire:click="moveStage('{{ $etapa->id }}', 1)" class="btn-ghost px-2 py-1 text-xs" aria-label="Descer etapa">↓</button>
-                                <button type="button" wire:click="openStage('{{ $etapa->id }}')" class="btn-ghost px-2 py-1 text-xs">Editar</button>
-                                <button type="button" wire:click="deleteStage('{{ $etapa->id }}')" wire:confirm="Apagar esta etapa e os itens dela?" class="btn-ghost px-2 py-1 text-xs text-red-700 dark:text-red-400">Apagar</button>
+                                <x-acao wire:click="openStage('{{ $etapa->id }}')">Editar</x-acao>
+                                <x-acao tipo="remover" wire:click="deleteStage('{{ $etapa->id }}')" wire:confirm="Apagar esta etapa e os itens dela?">Apagar</x-acao>
                             </span>
                         @endif
                     </div>
@@ -71,13 +71,13 @@
                                         @endif
                                         <span @class(['min-w-0 text-sm', 'text-slate-400 line-through decoration-slate-300' => $item->done_at, 'text-slate-700 dark:text-slate-300' => ! $item->done_at])>{{ $item->title }}</span>
                                     </div>
-                                    <span class="flex shrink-0 items-center gap-1.5">
+                                    <span class="flex shrink-0 items-center gap-1.5 flex-wrap">
                                         @if ($item->isAuto())
                                             <span class="badge bg-slate-100 text-slate-500 dark:bg-white/10 dark:text-slate-400" title="{{ $criterios[$item->auto_check] ?? '' }}">automático</span>
                                         @endif
                                         @if ($editing)
-                                            <button type="button" wire:click="openItem('{{ $etapa->id }}', '{{ $item->id }}')" class="btn-ghost px-2 py-0.5 text-xs">Editar</button>
-                                            <button type="button" wire:click="deleteItem('{{ $item->id }}')" wire:confirm="Apagar este item?" class="btn-ghost px-2 py-0.5 text-xs text-red-700 dark:text-red-400">Apagar</button>
+                                            <x-acao wire:click="openItem('{{ $etapa->id }}', '{{ $item->id }}')">Editar</x-acao>
+                                            <x-acao tipo="remover" wire:click="deleteItem('{{ $item->id }}')" wire:confirm="Apagar este item?">Apagar</x-acao>
                                         @endif
                                     </span>
                                 </li>
@@ -97,7 +97,7 @@
             <div class="flex flex-wrap items-center gap-2">
                 <button type="button" wire:click="openStage" class="btn-secondary px-3 py-1.5 text-xs">+ Etapa</button>
                 @if ($etapas->isNotEmpty())
-                    <button type="button" wire:click="openSaveTemplate" class="btn-ghost px-3 py-1.5 text-xs">Salvar como meu modelo</button>
+                    <x-acao icone="copiar" wire:click="openSaveTemplate">Salvar como meu modelo</x-acao>
                 @endif
             </div>
             <div class="flex flex-wrap items-center gap-2">

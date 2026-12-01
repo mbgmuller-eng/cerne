@@ -75,7 +75,7 @@
                 @foreach ($pedidosSemData as $p)
                     <li>
                         {{ $p->member->name }} · {{ $p->title }}
-                        <a href="{{ route('health.exams.show', $p->id) }}" class="font-medium underline">marcar data</a>
+                        <a href="{{ route('health.exams.show', $p->id) }}" class="font-medium underline">Marcar data</a>
                     </li>
                 @endforeach
             </ul>
@@ -111,7 +111,7 @@
         @else
             <ul class="space-y-2">
                 @foreach ($upcoming as $consulta)
-                    <li class="flex items-center justify-between gap-3 rounded-xl border border-l-4 border-slate-100 border-l-saude-800 p-3 dark:border-white/10 dark:border-l-saude-200" wire:key="up-{{ $consulta->id }}">
+                    <li class="rounded-xl border border-l-4 border-slate-100 border-l-saude-800 p-3 dark:border-white/10 dark:border-l-saude-200" wire:key="up-{{ $consulta->id }}">
                         <div class="min-w-0">
                             <p class="text-sm font-medium text-slate-800 dark:text-slate-200">
                                 {{ $consulta->title }}
@@ -131,11 +131,11 @@
                             @endif
                             <x-calendar-actions :consulta="$consulta" :show-person="$membros->count() > 1" />
                         </div>
-                        <div class="flex shrink-0 items-center gap-2">
-                            <button type="button" data-write wire:click="editAppointment('{{ $consulta->id }}')" class="btn-ghost px-2 py-1 text-xs">Editar</button>
-                            <button type="button" data-write wire:click="markStatus('{{ $consulta->id }}', 'cancelled')" wire:confirm="Marcar esta consulta como cancelada? Ela sai das próximas e vai para o histórico." class="text-xs text-slate-400 hover:text-rose-700 dark:hover:text-rose-400">cancelar</button>
-                            <button type="button" data-write wire:click="delete('{{ $consulta->id }}')" wire:confirm="Remover este agendamento?" class="text-xs text-slate-400 hover:text-red-700 dark:hover:text-red-400">remover</button>
-                        </div>
+                        <x-acoes rodape>
+                            <x-acao data-write wire:click="editAppointment('{{ $consulta->id }}')">Editar</x-acao>
+                            <x-acao tipo="cancelar" data-write wire:click="markStatus('{{ $consulta->id }}', 'cancelled')" wire:confirm="Marcar esta consulta como cancelada? Ela sai das próximas e vai para o histórico.">Cancelar</x-acao>
+                            <x-acao tipo="remover" data-write wire:click="delete('{{ $consulta->id }}')" wire:confirm="Remover este agendamento?">Remover</x-acao>
+                        </x-acoes>
                     </li>
                 @endforeach
             </ul>
@@ -174,7 +174,6 @@
                         };
                     @endphp
                     <li class="rounded-xl border border-l-4 border-slate-100 p-3 dark:border-white/10 {{ $estilo }}" wire:key="past-{{ $consulta->id }}">
-                        <div class="flex items-start justify-between gap-3">
                             <div class="min-w-0">
                                 <p @class(['text-sm font-medium', 'text-slate-800 dark:text-slate-200' => ! $status->didNotHappen(), 'text-slate-500 line-through decoration-rose-500 dark:text-slate-400' => $status->didNotHappen()])>
                                     {{ $consulta->title }}
@@ -197,23 +196,45 @@
                                     <x-health.add-to-card class="mt-1" :member="$consulta->member_id" :origin="'appointment:'.$consulta->id" />
                                 @endif
 
+                                @php $resultado = $previsao->summary($consulta); @endphp
+                                @if ($resultado !== null)
+                                    <p class="mt-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200" data-resultado-do-exame>{{ $resultado }}</p>
+                                @endif
+
                                 @if ($pendente)
-                                    <div class="mt-2 flex flex-wrap items-center gap-2" data-write>
+                                    <x-acoes class="mt-2" data-write>
                                         <span class="text-xs text-slate-500 dark:text-slate-400">Como foi?</span>
-                                        <button type="button" wire:click="markStatus('{{ $consulta->id }}', 'done')" class="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-700">Foi realizada</button>
-                                        <button type="button" wire:click="markStatus('{{ $consulta->id }}', 'not_done')" class="rounded-lg bg-orange-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-orange-700">Não foi realizada</button>
-                                        <button type="button" wire:click="markStatus('{{ $consulta->id }}', 'cancelled')" class="rounded-lg bg-rose-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-rose-700">Foi cancelada</button>
-                                    </div>
+                                        <x-acao tipo="confirmar" wire:click="markStatus('{{ $consulta->id }}', 'done')">Foi realizada</x-acao>
+                                        <x-acao tipo="cancelar" wire:click="markStatus('{{ $consulta->id }}', 'not_done')">Não foi realizada</x-acao>
+                                        <x-acao tipo="remover" icone="x" wire:click="markStatus('{{ $consulta->id }}', 'cancelled')">Foi cancelada</x-acao>
+                                    </x-acoes>
                                 @endif
                             </div>
-                            <div class="flex shrink-0 flex-col items-end gap-1">
-                                <button type="button" data-write wire:click="editAppointment('{{ $consulta->id }}')" class="btn-ghost px-2 py-1 text-xs">Editar</button>
-                                @if ($status !== \App\Enums\HealthAppointmentStatus::Scheduled)
-                                    <button type="button" data-write wire:click="markStatus('{{ $consulta->id }}', 'scheduled')" wire:confirm="Voltar esta consulta para agendada?" class="text-xs text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">desfazer</button>
+
+                        @if ($painelDoResultado !== null && $painelDoResultado['consulta']->id === $consulta->id)
+                            @include('livewire.health.partials.exam-forecast', ['painel' => $painelDoResultado])
+                        @endif
+
+                        <x-acoes rodape>
+                            <x-acao data-write wire:click="editAppointment('{{ $consulta->id }}')">Editar</x-acao>
+                            @if ($previsao->asks($consulta))
+                                @if ($forecastId !== $consulta->id)
+                                    <x-acao icone="calendario" data-write wire:click="openForecast('{{ $consulta->id }}')">Data do resultado</x-acao>
                                 @endif
-                                <button type="button" data-write wire:click="delete('{{ $consulta->id }}')" wire:confirm="Remover este registro de vez?" class="text-xs text-slate-400 hover:text-red-700 dark:hover:text-red-400">remover</button>
-                            </div>
-                        </div>
+                                @unless ($previsao->hasOrder($consulta))
+                                    <x-acao tipo="confirmar" icone="enviar" data-write :href="route('health.exams.index', ['compromisso' => $consulta->id])" wire:navigate>Enviar laudo</x-acao>
+                                    <x-acao data-write :href="route('health.exams.manual', ['compromisso' => $consulta->id])" wire:navigate>Digitar resultado</x-acao>
+                                @endunless
+                            @endif
+                            @foreach ($consulta->examItems->pluck('request_id')->unique() as $pedidoDoExame)
+                                <x-acao icone="abrir" :href="route('health.exams.show', $pedidoDoExame)" wire:navigate>Abrir pedido</x-acao>
+                            @endforeach
+                            @if ($status !== \App\Enums\HealthAppointmentStatus::Scheduled)
+                                <x-acao tipo="desfazer" data-write wire:click="markStatus('{{ $consulta->id }}', 'scheduled')" wire:confirm="Voltar esta consulta para agendada?">Desfazer</x-acao>
+                            @endif
+                            <x-acao tipo="remover" data-write wire:click="delete('{{ $consulta->id }}')" wire:confirm="Remover este registro de vez?">Remover</x-acao>
+                        </x-acoes>
+
                     </li>
                 @endforeach
             </ul>

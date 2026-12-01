@@ -337,7 +337,7 @@
                                                                     @endforeach
                                                                 </div>
 
-                                                                <div class="flex items-center gap-2">
+                                                                <div class="flex items-center gap-2 flex-wrap">
                                                                     @if ($apolice->auto_renews)
                                                                         <span class="badge bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300">Renova automaticamente</span>
                                                                     @endif
@@ -348,8 +348,8 @@
                                                                     @else
                                                                         <span class="badge bg-accent-50 text-accent-700 dark:bg-accent-500/15 dark:text-accent-300">Ativa</span>
                                                                     @endif
-                                                                    <button type="button" wire:click="editPolicy('{{ $apolice->id }}')" class="btn-ghost px-2 py-1 text-xs">Editar</button>
-                                                                    <button type="button" wire:click="confirmDeletePolicy('{{ $apolice->id }}')" class="btn-ghost px-2 py-1 text-xs text-red-700 dark:text-red-400">Excluir</button>
+                                                                    <x-acao wire:click="editPolicy('{{ $apolice->id }}')">Editar</x-acao>
+                                                                    <x-acao tipo="remover" wire:click="confirmDeletePolicy('{{ $apolice->id }}')">Excluir</x-acao>
                                                                 </div>
                                                             </div>
 
@@ -441,7 +441,7 @@
                                                                                 @endif
 
                                                                                 @if ($versao->document)
-                                                                                    <a href="{{ route('documents.vault.file', $versao->document) }}" target="_blank" rel="noopener" class="mt-1 inline-block text-xs font-medium text-brand-700 hover:underline dark:text-brand-300">Ver o PDF desta versão</a>
+                                                                                    <x-acao icone="abrir" class="mt-1" :href="route('documents.vault.file', $versao->document)" target="_blank" rel="noopener">Ver o PDF desta versão</x-acao>
                                                                                 @endif
                                                                             </li>
                                                                         @endforeach

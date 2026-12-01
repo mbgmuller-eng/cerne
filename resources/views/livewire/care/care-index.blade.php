@@ -55,7 +55,7 @@
                                         </label>
                                     </div>
                                 </div>
-                                <div class="flex items-center gap-2">
+                                <div class="flex items-center gap-2 flex-wrap">
                                     @if ($seguidor->can_view_health)
                                         <select wire:change="changeAccess('{{ $seguidor->id }}', $event.target.value)" class="input py-1 text-xs" aria-label="Nível do acesso à saúde">
                                             @foreach ($accessOptions as $opcao)
@@ -63,7 +63,7 @@
                                             @endforeach
                                         </select>
                                     @endif
-                                    <button type="button" wire:click="revoke('{{ $seguidor->id }}')" wire:confirm="Encerrar o acesso de {{ $seguidor->invited_name }}?" class="text-xs text-red-700 underline dark:text-red-400">Encerrar acesso</button>
+                                    <x-acao tipo="remover" icone="x" wire:click="revoke('{{ $seguidor->id }}')" wire:confirm="Encerrar o acesso de {{ $seguidor->invited_name }}?">Encerrar acesso</x-acao>
                                 </div>
                             </li>
                         @endforeach
@@ -140,7 +140,7 @@
                     @foreach ($espaco->caregivers as $cuidador)
                         <li class="flex flex-wrap items-center justify-between gap-2" wire:key="meu-cuidador-{{ $cuidador->id }}">
                             <span class="text-slate-700 dark:text-slate-300">{{ $cuidador->invited_name }} <span class="text-xs text-slate-400">· {{ mb_strtolower($cuidador->access_level->label()) }}</span></span>
-                            <button type="button" wire:click="revokeAsPerson('{{ $cuidador->id }}')" wire:confirm="Encerrar o acesso de {{ $cuidador->invited_name }}?" class="text-xs text-red-700 underline dark:text-red-400">Encerrar acesso</button>
+                            <x-acao tipo="remover" icone="x" wire:click="revokeAsPerson('{{ $cuidador->id }}')" wire:confirm="Encerrar o acesso de {{ $cuidador->invited_name }}?">Encerrar acesso</x-acao>
                         </li>
                     @endforeach
                 </ul>
@@ -148,13 +148,11 @@
 
             <div class="flex flex-wrap items-center gap-4 border-t border-slate-100 pt-3 text-xs dark:border-white/10">
                 @if ($espaco->care_consent_at)
-                    <button type="button" wire:click="revokeMyConsent('{{ $espaco->id }}')" wire:confirm="Revogar o consentimento fecha a saúde deste espaço e para os avisos. Continuar?" class="text-slate-600 underline dark:text-slate-300">Revogar o meu consentimento</button>
+                    <x-acao tipo="cancelar" wire:click="revokeMyConsent('{{ $espaco->id }}')" wire:confirm="Revogar o consentimento fecha a saúde deste espaço e para os avisos. Continuar?">Revogar o meu consentimento</x-acao>
                 @else
-                    <button type="button" wire:click="grantMyConsent('{{ $espaco->id }}')" class="text-slate-600 underline dark:text-slate-300">Dar o consentimento de novo</button>
+                    <x-acao tipo="confirmar" wire:click="grantMyConsent('{{ $espaco->id }}')">Dar o consentimento de novo</x-acao>
                 @endif
-                <button type="button" wire:click="endMySpace('{{ $espaco->id }}')"
-                    wire:confirm="Apagar o seu espaço e todos os seus dados e documentos? Isso não pode ser desfeito e quem cuida de você perde o acesso."
-                    class="text-red-700 underline dark:text-red-400">Apagar o meu espaço e todos os meus dados</button>
+                <x-acao tipo="remover" wire:click="endMySpace('{{ $espaco->id }}')" wire:confirm="Apagar o seu espaço e todos os seus dados e documentos? Isso não pode ser desfeito e quem cuida de você perde o acesso.">Apagar o meu espaço e todos os meus dados</x-acao>
             </div>
         </section>
     @endforeach
@@ -245,13 +243,13 @@
                                                     <p class="font-medium text-slate-800 dark:text-slate-200">{{ $cuidador->invited_name }}</p>
                                                     <p class="text-xs text-slate-500 dark:text-slate-400">{{ $cuidador->invited_email }} · {{ $cuidador->status->label() }}</p>
                                                 </div>
-                                                <div class="flex items-center gap-2">
+                                                <div class="flex items-center gap-2 flex-wrap">
                                                     <select wire:change="changeAccess('{{ $cuidador->id }}', $event.target.value)" class="input py-1 text-xs">
                                                         @foreach ($accessOptions as $opcao)
                                                             <option value="{{ $opcao->value }}" @selected($cuidador->access_level === $opcao)>{{ $opcao->label() }}</option>
                                                         @endforeach
                                                     </select>
-                                                    <button type="button" wire:click="revoke('{{ $cuidador->id }}')" wire:confirm="Encerrar o acesso de {{ $cuidador->invited_name }}?" class="text-xs text-red-700 underline dark:text-red-400">Encerrar acesso</button>
+                                                    <x-acao tipo="remover" icone="x" wire:click="revoke('{{ $cuidador->id }}')" wire:confirm="Encerrar o acesso de {{ $cuidador->invited_name }}?">Encerrar acesso</x-acao>
                                                 </div>
                                             </li>
                                         @endforeach
@@ -297,9 +295,7 @@
                                     </div>
                                 @endunless
 
-                                <button type="button" wire:click="deletePerson('{{ $pessoa->id }}')"
-                                    wire:confirm="Apagar {{ $pessoa->profile_name }} e todos os dados e documentos dela? Isso não pode ser desfeito, os cuidadores perdem o acesso e a cobrança dela sai a partir da próxima cobrança."
-                                    class="text-xs text-red-700 underline dark:text-red-400">Excluir esta pessoa e todos os dados dela</button>
+                                <x-acao tipo="remover" wire:click="deletePerson('{{ $pessoa->id }}')" wire:confirm="Apagar {{ $pessoa->profile_name }} e todos os dados e documentos dela? Isso não pode ser desfeito, os cuidadores perdem o acesso e a cobrança dela sai a partir da próxima cobrança.">Excluir esta pessoa e todos os dados dela</x-acao>
                             </div>
                         @endif
                     </li>
@@ -354,7 +350,7 @@
                                     Avisos de gasto alto
                                 </label>
                             @endif
-                            <button type="button" wire:click="leave('{{ $vinculo->id }}')" wire:confirm="Deixar de acompanhar {{ $nome }}?" class="text-red-700 underline dark:text-red-400">Deixar de acompanhar</button>
+                            <x-acao tipo="remover" icone="x" wire:click="leave('{{ $vinculo->id }}')" wire:confirm="Deixar de acompanhar {{ $nome }}?">Deixar de acompanhar</x-acao>
                         </div>
                     </li>
                 @endforeach

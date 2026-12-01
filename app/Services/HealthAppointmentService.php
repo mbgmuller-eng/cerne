@@ -181,6 +181,10 @@ class HealthAppointmentService
             'status_by_user_id' => $status === \App\Enums\HealthAppointmentStatus::Scheduled ? null : $por->id,
         ]);
 
+        if ($status !== \App\Enums\HealthAppointmentStatus::Done) {
+            app(HealthExamForecastService::class)->clear($consulta);
+        }
+
         $this->announce($consulta, match ($status) {
             \App\Enums\HealthAppointmentStatus::Done => HealthAppointmentEvent::Done,
             \App\Enums\HealthAppointmentStatus::NotDone => HealthAppointmentEvent::NotDone,

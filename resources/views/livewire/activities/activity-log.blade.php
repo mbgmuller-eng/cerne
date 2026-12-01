@@ -104,7 +104,7 @@
                         @if ($r->note) <p class="break-words text-xs text-slate-400">{{ $r->note }}</p> @endif
                     </div>
                     @if ($r->gym_session_id === null)
-                        <button type="button" wire:click="delete('{{ $r->id }}')" wire:confirm="Excluir este registro?" class="shrink-0 text-xs text-slate-400 hover:text-red-700">excluir</button>
+                        <x-acao tipo="remover" class="shrink-0" wire:click="delete('{{ $r->id }}')" wire:confirm="Excluir este registro?">Excluir</x-acao>
                     @else
                         <span class="shrink-0 text-xs text-slate-400">da Academia</span>
                     @endif
@@ -113,7 +113,7 @@
                 <p class="text-sm text-slate-500 dark:text-slate-400">Nenhum registro ainda.</p>
             @endforelse
             @if ($total > $registros->count())
-                <button type="button" wire:click="more" class="btn-ghost px-2 py-1 text-xs">Mostrar mais ({{ $total - $registros->count() }})</button>
+                <x-acao icone="mais" wire:click="more">Mostrar mais ({{ $total - $registros->count() }})</x-acao>
             @endif
             <p class="text-xs text-slate-400">Para corrigir duração, esforço ou dor, use Minha semana.</p>
         </div>

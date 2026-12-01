@@ -25,9 +25,7 @@
         <div class="flex items-center justify-between border-b border-slate-100 px-4 py-2.5 dark:border-white/10">
             <p class="text-sm font-semibold text-slate-900 dark:text-white">Notificações</p>
             @if ($unreadCount > 0)
-                <button type="button" wire:click="markAllAsRead" class="text-xs text-brand-700 hover:underline dark:text-brand-300">
-                    Marcar tudo como lido
-                </button>
+                <x-acao tipo="confirmar" wire:click="markAllAsRead">Marcar tudo como lido</x-acao>
             @endif
         </div>
 

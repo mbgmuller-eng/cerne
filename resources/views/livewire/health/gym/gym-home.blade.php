@@ -132,7 +132,7 @@
                     {{-- Fazer fora da ordem da rotação (ex.: pulou um dia): a sequência continua a partir do último concluído. --}}
                     @if (! $inProgress && $treino->workout_exercises_count > 0 && $next?->id !== $treino->id)
                         <div class="border-t border-slate-100 px-5 py-2 dark:border-white/10">
-                            <button type="button" wire:click="startSession('{{ $treino->id }}')" class="btn-ghost px-2 py-1 text-xs">Iniciar este</button>
+                            <x-acao icone="iniciar" wire:click="startSession('{{ $treino->id }}')">Iniciar este</x-acao>
                         </div>
                     @endif
                 </li>

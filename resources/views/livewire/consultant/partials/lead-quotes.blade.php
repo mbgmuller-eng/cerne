@@ -289,9 +289,9 @@
                         <option value="{{ $valor }}" @selected($quote->status->value === $valor)>{{ $rotulo }}</option>
                     @endforeach
                 </select>
-                <button type="button" wire:click="chooseAttachTarget('{{ $attachTarget === $quote->id ? '' : $quote->id }}')" class="btn-ghost px-2 py-1 text-xs">{{ $attachTarget === $quote->id ? 'Cancelar anexo' : 'Anexar simulação' }}</button>
-                <button type="button" wire:click="editQuote('{{ $quote->id }}')" class="btn-ghost px-2 py-1 text-xs">Editar</button>
-                <button type="button" wire:click="deleteQuote('{{ $quote->id }}')" wire:confirm="Excluir esta cotação e os arquivos dela?" class="ml-auto text-xs text-slate-400 hover:text-red-700 dark:hover:text-red-400">excluir</button>
+                <x-acao icone="enviar" wire:click="chooseAttachTarget('{{ $attachTarget === $quote->id ? '' : $quote->id }}')">{{ $attachTarget === $quote->id ? 'Cancelar anexo' : 'Anexar simulação' }}</x-acao>
+                <x-acao wire:click="editQuote('{{ $quote->id }}')">Editar</x-acao>
+                <x-acao tipo="remover" class="ml-auto" wire:click="deleteQuote('{{ $quote->id }}')" wire:confirm="Excluir esta cotação e os arquivos dela?">Excluir</x-acao>
             </div>
         </div>
     @empty

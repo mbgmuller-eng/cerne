@@ -9,10 +9,12 @@ use App\Livewire\Health\Exams\Concerns\FindsExamPeople;
 use App\Models\HealthExamReading;
 use App\Models\HealthExamReport;
 use App\Models\HealthExamRequest;
+use App\Services\HealthExamForecastService;
 use App\Services\HealthExamReadingService;
 use App\Services\HealthExamResultService;
 use App\Support\Forms\FormConsequence;
 use App\Support\Health\ExamCatalog;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
@@ -32,6 +34,14 @@ class HealthExamResultForm extends Component
 
     #[Locked]
     public ?string $pedidoId = null;
+
+    /** O compromisso sem pedido que este resultado resolve (digitação aberta pela Agenda). */
+    #[Locked]
+    public ?string $appointmentId = null;
+
+    /** @var list<string> os exames em cujo botão a pessoa tocou: vêm marcados na revisão */
+    #[Locked]
+    public array $askedItemIds = [];
 
     /** O formulário já recebeu o que a leitura trouxe (ou o ponto de partida da digitação): o que a pessoa corrige não é sobrescrito. */
     #[Locked]
@@ -68,6 +78,9 @@ class HealthExamResultForm extends Component
         // Quem assina um laudo (um radiologista, por exemplo) raramente é o médico da pessoa: só guarda se ela marcar.
         $this->resetProfessional(null, false);
 
+        $pedidos = request()->query('exames');
+        $this->askedItemIds = is_string($pedidos) && $pedidos !== '' ? array_values(array_filter(explode(',', $pedidos))) : [];
+
         if ($leitura !== null) {
             $registro = HealthExamReading::query()->findOrFail($leitura);
             $this->readingId = $registro->id;
@@ -79,10 +92,30 @@ class HealthExamResultForm extends Component
 
         $pedido = ($id = request()->query('pedido')) && is_string($id) ? HealthExamRequest::query()->findOrFail($id) : null;
         $this->pedidoId = $pedido?->id;
-        $this->memberId = $pedido?->member_id ?? $this->defaultPersonId();
+        $compromisso = $pedido === null && ($id = request()->query('compromisso')) && is_string($id)
+            ? app(HealthExamForecastService::class)->awaitingWithoutOrder($id)
+            : null;
+        $this->appointmentId = $compromisso?->id;
+        $this->memberId = $pedido?->member_id ?? $compromisso?->member_id ?? $this->defaultPersonId();
         abort_unless($this->canWriteFor($this->memberId), 403);
 
         $this->startBlank($pedido);
+
+        if ($compromisso !== null) {
+            $this->performedOn = $compromisso->scheduled_at->toDateString();
+            $this->examName = mb_substr($compromisso->title, 0, 160);
+            $this->lab = mb_substr((string) $compromisso->location, 0, 160);
+        }
+
+        $this->itemIds = $this->askedIn($pedido);
+    }
+
+    /** Só os exames deste pedido que ainda esperam resultado: os ids vêm do endereço. @return list<string> */
+    private function askedIn(?HealthExamRequest $pedido): array
+    {
+        return $pedido === null || $this->askedItemIds === []
+            ? []
+            : $pedido->items()->whereNull('report_id')->whereIn('id', $this->askedItemIds)->pluck('id')->all();
     }
 
     public function addRow(): void
@@ -134,7 +167,16 @@ class HealthExamResultForm extends Component
                 $pedido = $this->pedidoId !== null ? HealthExamRequest::query()->findOrFail($this->pedidoId) : null;
                 $membro = $this->personOrFail($pedido?->member_id ?? $this->memberId);
                 $dados['professional_id'] = $this->resolveProfessional($membro->id, $this->doctor);
-                $resultados->save($membro, $pedido, $dados, $itens, $this->author());
+                $previsao = app(HealthExamForecastService::class);
+                $compromisso = $this->appointmentId !== null ? $previsao->awaitingWithoutOrder($this->appointmentId, $membro->id) : null;
+
+                DB::transaction(function () use ($resultados, $previsao, $membro, $pedido, $dados, $itens, $compromisso): void {
+                    $laudo = $resultados->save($membro, $pedido, $dados, $itens, $this->author());
+
+                    if ($compromisso !== null) {
+                        $previsao->attachReport($compromisso, $laudo);
+                    }
+                });
             }
         } catch (InvalidArgumentException $e) {
             $this->addError('form', $e->getMessage());
@@ -206,7 +248,7 @@ class HealthExamResultForm extends Component
         $this->highlight = $resumo['highlight'];
         $this->readingNotes = $resumo['notes'];
         $this->values = array_map(fn (array $v) => $v + ['on' => true], $resumo['values']);
-        $this->itemIds = $leitor->matchItems($pedido, $resumo);
+        $this->itemIds = array_values(array_unique(array_merge($leitor->matchItems($pedido, $resumo), $this->askedIn($pedido))));
         $this->loaded = true;
     }
 

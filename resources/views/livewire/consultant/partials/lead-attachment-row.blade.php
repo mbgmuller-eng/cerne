@@ -14,7 +14,7 @@
     <div class="flex items-center justify-between gap-2 text-xs">
         <a href="{{ route('consultant.leads.attachment', $anexo) }}" target="_blank" rel="noopener" class="truncate font-medium text-brand-700 hover:underline dark:text-brand-300">{{ $anexo->original_filename }}</a>
         <span class="shrink-0 text-slate-400">{{ $anexo->sizeLabel() }}
-            <button type="button" wire:click="deleteAttachment('{{ $anexo->id }}')" wire:confirm="Remover este arquivo?" class="ml-1 hover:text-red-700">remover</button>
+            <x-acao tipo="remover" wire:click="deleteAttachment('{{ $anexo->id }}')" wire:confirm="Remover este arquivo?">Remover</x-acao>
         </span>
     </div>
 
@@ -26,16 +26,16 @@
                 <span class="font-medium text-amber-700 dark:text-amber-400">
                     Leitura pronta{{ $opcoes > 1 ? ': '.$opcoes.' opções' : '' }}
                 </span>
-                <button type="button" wire:click="reviewReading('{{ $anexo->id }}')" class="font-medium text-brand-700 hover:underline dark:text-brand-300">Revisar leitura</button>
-                <button type="button" wire:click="discardReading('{{ $anexo->id }}')" wire:confirm="Descartar esta leitura? Nenhuma cotação será criada." class="text-slate-400 hover:text-red-700">descartar</button>
+                <x-acao icone="olho" wire:click="reviewReading('{{ $anexo->id }}')">Revisar leitura</x-acao>
+                <x-acao tipo="remover" wire:click="discardReading('{{ $anexo->id }}')" wire:confirm="Descartar esta leitura? Nenhuma cotação será criada.">Descartar</x-acao>
             @elseif ($estado === ProcessingStatus::Failed)
                 <span class="text-red-700 dark:text-red-400">{{ $anexo->extraction_error ?? 'A leitura falhou.' }}</span>
-                <button type="button" wire:click="readWithAi('{{ $anexo->id }}')" class="font-medium text-brand-700 hover:underline dark:text-brand-300">Tentar de novo</button>
+                <x-acao icone="trocar" wire:click="readWithAi('{{ $anexo->id }}')">Tentar de novo</x-acao>
             @elseif ($estado === ProcessingStatus::Completed)
                 <span class="text-slate-400">Leitura usada em {{ $anexo->extraction_applied_at?->format('d/m/Y') }}</span>
-                <button type="button" wire:click="readWithAi('{{ $anexo->id }}')" wire:confirm="Ler de novo? Conta no limite diário de leituras." class="text-slate-500 hover:underline dark:text-slate-400">ler de novo</button>
+                <x-acao icone="trocar" wire:click="readWithAi('{{ $anexo->id }}')" wire:confirm="Ler de novo? Conta no limite diário de leituras.">Ler de novo</x-acao>
             @else
-                <button type="button" wire:click="readWithAi('{{ $anexo->id }}')" class="font-medium text-brand-700 hover:underline dark:text-brand-300">Ler com IA</button>
+                <x-acao icone="olho" wire:click="readWithAi('{{ $anexo->id }}')">Ler com IA</x-acao>
             @endif
         </div>
     @endif

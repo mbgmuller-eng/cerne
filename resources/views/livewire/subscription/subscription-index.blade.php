@@ -91,15 +91,7 @@
                         @elseif ($souProfissional && $assinaturaAtual->client_cap === null && $temAcessoAtivo)
                             <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Sem limite de clientes vinculados.</p>
                         @endif
-                        <button
-                            type="button"
-                            wire:click="cancelar"
-                            wire:confirm="Cancelar sua assinatura? O acesso é encerrado na hora, sem prorata do período já pago."
-                            wire:loading.attr="disabled"
-                            class="btn-ghost mt-2 px-0 text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
-                        >
-                            Cancelar assinatura
-                        </button>
+                        <x-acao tipo="cancelar" class="mt-2" wire:click="cancelar" wire:confirm="Cancelar sua assinatura? O acesso é encerrado na hora, sem prorata do período já pago." wire:loading.attr="disabled">Cancelar assinatura</x-acao>
                     @endif
                 </x-slot:actions>
             </x-subscription-summary>

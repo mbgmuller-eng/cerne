@@ -71,9 +71,7 @@
                                     <span class="text-slate-700 dark:text-slate-300">{{ $convite->client_name }}</span>
                                     <span class="text-xs text-slate-400">{{ $convite->client_email }} · expira {{ $convite->expires_at->diffForHumans() }}</span>
                                 </div>
-                                <button type="button" wire:click="reenviarConvite('{{ $convite->id }}')" wire:loading.attr="disabled" class="btn-ghost shrink-0 px-2 py-1 text-xs whitespace-nowrap">
-                                    Reenviar
-                                </button>
+                                <x-acao icone="enviar" class="shrink-0" wire:click="reenviarConvite('{{ $convite->id }}')" wire:loading.attr="disabled">Reenviar</x-acao>
                             </li>
                         @endforeach
                     </ul>
@@ -173,9 +171,9 @@
                 · {{ $totalFiltrado }} @if ($filtrando) de {{ $totalGeral }} @endif {{ $totalFiltrado === 1 ? 'apólice' : 'apólices' }}
             </p>
 
-            <div class="flex items-center gap-3">
+            <div class="flex items-center gap-3 flex-wrap">
                 @if ($filtrando)
-                    <button type="button" wire:click="limparFiltros" class="font-medium text-brand-700 hover:underline dark:text-brand-300">Limpar filtros</button>
+                    <x-acao icone="x" wire:click="limparFiltros">Limpar filtros</x-acao>
                 @endif
                 <button type="button" x-on:click="$dispatch('portfolio-toggle', { open: true })" class="hover:underline">Expandir todos</button>
                 <button type="button" x-on:click="$dispatch('portfolio-toggle', { open: false })" class="hover:underline">Recolher todos</button>

@@ -58,7 +58,7 @@
                             <thead><tr class="text-left text-xs text-slate-500 dark:text-slate-400"><th class="py-1 pr-3">Data</th><th class="py-1 pr-3">Peso</th><th class="py-1 pr-3">Altura</th><th class="py-1 pr-3">Cintura</th><th></th></tr></thead>
                             <tbody class="divide-y divide-slate-100 dark:divide-white/10">
                                 @foreach ($historico as $m)
-                                    <tr wire:key="medida-{{ $m->id }}"><td class="py-1.5 pr-3">{{ $m->measured_on->format('d/m/Y') }}</td><td class="py-1.5 pr-3">{{ $m->weight() !== null ? $kg($m->weight()) : '-' }}</td><td class="py-1.5 pr-3">{{ $m->height() ? $m->height().' cm' : '-' }}</td><td class="py-1.5 pr-3">{{ $m->waist_cm ? $m->waist_cm.' cm' : '-' }}</td><td class="py-1.5 text-right">@if ($escreve)<button type="button" wire:click="delete('{{ $m->id }}')" wire:confirm="Excluir esta medida?" class="text-xs text-slate-400 hover:text-red-700">excluir</button>@endif</td></tr>
+                                    <tr wire:key="medida-{{ $m->id }}"><td class="py-1.5 pr-3">{{ $m->measured_on->format('d/m/Y') }}</td><td class="py-1.5 pr-3">{{ $m->weight() !== null ? $kg($m->weight()) : '-' }}</td><td class="py-1.5 pr-3">{{ $m->height() ? $m->height().' cm' : '-' }}</td><td class="py-1.5 pr-3">{{ $m->waist_cm ? $m->waist_cm.' cm' : '-' }}</td><td class="py-1.5 text-right">@if ($escreve)<x-acao tipo="remover" wire:click="delete('{{ $m->id }}')" wire:confirm="Excluir esta medida?">Excluir</x-acao>@endif</td></tr>
                                 @endforeach
                             </tbody>
                         </table>
@@ -74,7 +74,7 @@
                     <p class="font-display text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{{ $kg($meta['kg']) }}</p>
                     <p class="text-sm text-slate-600 dark:text-slate-300">{{ $atual['weight'] > $meta['kg'] ? 'Faltam '.$kg(round($atual['weight'] - $meta['kg'], 1)).'.' : 'Meta alcançada.' }}@if ($meta['start'] !== null && $meta['start'] > $atual['weight']) Desde que você definiu a meta: {{ $kg(round($meta['start'] - $atual['weight'], 1)) }} a menos.@endif</p>
                     @if ($meta['kg'] > $atual['range'][1]) <p class="text-xs text-slate-400">A sua meta está acima da faixa pelo IMC. Tudo bem como um passo intermediário.</p> @endif
-                    <button type="button" wire:click="clearGoal" class="mt-1 text-xs text-slate-500 underline dark:text-slate-400">Tirar a meta</button>
+                    <x-acao tipo="cancelar" icone="x" class="mt-1" wire:click="clearGoal">Tirar a meta</x-acao>
                 @elseif (! $settingGoal)
                     <button type="button" wire:click="startGoal" class="mt-1 btn-ghost px-2 py-1 text-xs">Definir uma meta (opcional)</button>
                 @endif

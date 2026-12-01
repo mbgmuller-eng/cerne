@@ -458,12 +458,12 @@
                                                 @endunless
 
                                                 @if (! $ehReceita && ! $ehEstorno && ! isset($faturaOpcoesPorItem[$i]) && $revisando->document_type !== \App\Enums\DocumentType::CreditCardInvoice)
-                                                    <button type="button" wire:click="marcarPagamentoFatura({{ $i }})" class="text-brand-700 hover:underline dark:text-brand-300">É pagamento de fatura de cartão</button>
+                                                    <x-acao icone="dinheiro" wire:click="marcarPagamentoFatura({{ $i }})">É pagamento de fatura de cartão</x-acao>
                                                     <span class="text-slate-300 dark:text-slate-600">·</span>
                                                 @endif
 
                                                 @if (! $ehEstorno && ! isset($transferenciaMotivoPorItem[$i]) && $revisando->document_type !== \App\Enums\DocumentType::CreditCardInvoice)
-                                                    <button type="button" wire:click="marcarTransferencia({{ $i }})" class="text-brand-700 hover:underline dark:text-brand-300">É transferência entre minhas contas</button>
+                                                    <x-acao icone="trocar" wire:click="marcarTransferencia({{ $i }})">É transferência entre minhas contas</x-acao>
                                                     <span class="text-slate-300 dark:text-slate-600">·</span>
                                                 @endif
 
@@ -502,10 +502,10 @@
 
                                                 @if ($confirmandoExclusaoItem === $i)
                                                     <span class="text-slate-500 dark:text-slate-400">Não importar este item?</span>
-                                                    <button type="button" wire:click="excluirItem({{ $i }})" class="font-medium text-red-700 hover:underline dark:text-red-400">Sim</button>
-                                                    <button type="button" wire:click="cancelarExclusaoItem" class="text-slate-400 hover:text-slate-700 dark:hover:text-slate-300">Não</button>
+                                                    <x-acao tipo="remover" icone="certo" wire:click="excluirItem({{ $i }})">Sim</x-acao>
+                                                    <x-acao icone="x" wire:click="cancelarExclusaoItem">Não</x-acao>
                                                 @else
-                                                    <button type="button" wire:click="confirmarExclusaoItem({{ $i }})" class="text-red-600 hover:underline dark:text-red-400">Não importar este item</button>
+                                                    <x-acao tipo="remover" icone="x" wire:click="confirmarExclusaoItem({{ $i }})">Não importar este item</x-acao>
                                                 @endif
                                             </div>
                                         </td>
@@ -601,13 +601,9 @@
                                 <button wire:click="reprocessar('{{ $doc->id }}')" class="btn-secondary px-3 py-1">
                                     Reprocessar
                                 </button>
-                                <button wire:click="descartar('{{ $doc->id }}')" class="text-sm text-slate-400 hover:text-red-700 dark:hover:text-red-400">
-                                    Excluir
-                                </button>
+                                <x-acao tipo="remover" wire:click="descartar('{{ $doc->id }}')">Excluir</x-acao>
                             @else
-                                <button wire:click="descartar('{{ $doc->id }}')" class="text-sm text-slate-400 hover:text-red-700 dark:hover:text-red-400">
-                                    Excluir
-                                </button>
+                                <x-acao tipo="remover" wire:click="descartar('{{ $doc->id }}')">Excluir</x-acao>
                             @endif
                         </div>
                     </li>

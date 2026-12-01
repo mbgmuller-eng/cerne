@@ -33,9 +33,9 @@
                         <ol class="mt-1 list-decimal pl-5">@foreach ($item['steps'] as $passo)<li>{{ $passo }}</li>@endforeach</ol>
                     </details>
                 @endif
-                <div class="flex flex-wrap items-center gap-3">
+                <x-acoes rodape>
                     @if ($w->isStarted())
-                        <button type="button" wire:click="pause('{{ $w->id }}')" class="text-xs text-slate-500 underline dark:text-slate-400">Tirar da semana</button>
+                        <x-acao tipo="cancelar" icone="x" wire:click="pause('{{ $w->id }}')">Tirar da semana</x-acao>
                     @elseif ($w->activity !== \App\Enums\ActivityType::Running)
                         @if ($item['status']['ready'] || $w->start_when === \App\Enums\WishStart::Manual)
                             <button type="button" wire:click="start('{{ $w->id }}')" class="btn-primary px-3 py-1.5 text-xs">{{ $item['status']['ready'] ? 'Pôr na semana' : 'Quero começar agora' }}</button>
@@ -44,8 +44,8 @@
                     @if ($w->start_when === \App\Enums\WishStart::Clearance && ! $w->cleared_on)
                         <button type="button" wire:click="askClearance('{{ $w->id }}')" class="btn-secondary px-3 py-1.5 text-xs">Registrar liberação</button>
                     @endif
-                    <button type="button" wire:click="edit('{{ $w->id }}')" class="text-xs text-slate-500 underline dark:text-slate-400">editar</button>
-                </div>
+                    <x-acao wire:click="edit('{{ $w->id }}')">Editar</x-acao>
+                </x-acoes>
                 @if ($clearingId === $w->id)
                     <form wire:submit="saveClearance" class="space-y-2 rounded-xl border border-dashed border-slate-200 p-3 dark:border-white/10">
                         <div class="grid gap-3 sm:grid-cols-2">
@@ -90,7 +90,7 @@
                 <button type="submit" class="btn-primary px-3 py-1.5 text-sm">{{ $editingId ? 'Salvar alterações' : 'Guardar' }}</button>
                 <button type="button" wire:click="$set('open', false)" class="text-xs text-slate-400">Cancelar</button>
                 @if ($editingId)
-                    <button type="button" wire:click="remove('{{ $editingId }}')" wire:confirm="Tirar da lista? O que já está no diário continua." class="text-xs text-slate-400 hover:text-red-700">Tirar da lista</button>
+                    <x-acao tipo="remover" icone="x" wire:click="remove('{{ $editingId }}')" wire:confirm="Tirar da lista? O que já está no diário continua.">Tirar da lista</x-acao>
                 @endif
             </div>
         </form>

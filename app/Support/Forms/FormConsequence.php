@@ -387,6 +387,73 @@ final class FormConsequence
         ];
     }
 
+    /**
+     * "Quando sai o resultado?". `$exames` é nulo no compromisso sem pedido (um resultado só).
+     *
+     * @param  list<array{date: string, ready: bool, out: bool}>|null  $exames
+     * @return list<string>
+     */
+    public static function examForecast(string $modo, string $data, ?array $exames): array
+    {
+        $feitos = $exames === null ? null : array_values(array_filter($exames, fn (array $e) => ! $e['out']));
+        $quantos = $feitos === null ? null : count($feitos);
+        $fora = $exames === null ? 0 : count($exames) - $quantos;
+        $futura = fn (string $d) => preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) === 1 && $d > today()->toDateString();
+        $linhas = [];
+
+        if ($quantos === 0) {
+            return ['Todos estão marcados como não feitos. Se nenhum foi feito, marque "Não foi realizada" na Agenda.'];
+        }
+
+        $sujeito = match (true) {
+            $quantos === null => 'O resultado fica',
+            $quantos === 1 => 'O exame fica',
+            default => "Os {$quantos} exames ficam",
+        };
+
+        if ($modo === 'same') {
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $data) !== 1) {
+                $linhas[] = 'Informe a data prevista.';
+            } else {
+                $dia = CarbonImmutable::parse($data)->format('d/m');
+                $linhas[] = $sujeito.($quantos === null ? ' previsto' : ' com resultado previsto')." para {$dia}.";
+                $linhas[] = $futura($data)
+                    ? 'Nesse dia o Cerne avisa quem recebe o lembrete das consultas desta pessoa.'
+                    : 'Essa data já chegou: o resultado fica para guardar, sem aviso.';
+            }
+        } elseif ($modo === 'each') {
+            $prontos = count(array_filter($feitos, fn (array $e) => $e['ready']));
+            $comData = count(array_filter($feitos, fn (array $e) => ! $e['ready'] && $e['date'] !== ''));
+            $semData = $quantos - $prontos - $comData;
+
+            if ($comData > 0) {
+                $linhas[] = "{$comData} com data prevista. Em cada data que ainda vai chegar, o Cerne avisa quem recebe o lembrete das consultas desta pessoa.";
+            }
+
+            if ($prontos > 0) {
+                $linhas[] = "{$prontos} com resultado disponível para guardar.";
+            }
+
+            if ($semData > 0) {
+                $linhas[] = "{$semData} sem data por enquanto.";
+            }
+        } elseif ($modo === 'ready') {
+            $linhas[] = $sujeito.($quantos === null ? ' disponível para guardar.' : ' com o resultado disponível para guardar.');
+        } else {
+            $linhas[] = match (true) {
+                $quantos === null => 'O exame fica como feito, sem data do resultado.',
+                $quantos === 1 => 'O exame fica como feito, sem data do resultado.',
+                default => "Os {$quantos} exames ficam como feitos, sem data do resultado.",
+            };
+        }
+
+        if ($fora > 0) {
+            $linhas[] = ($fora === 1 ? '1 exame volta' : "{$fora} exames voltam").' para "falta agendar".';
+        }
+
+        return $linhas;
+    }
+
     /** @return list<string> */
     public static function examReading(): array
     {

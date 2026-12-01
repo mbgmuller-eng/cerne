@@ -59,12 +59,12 @@
                                 @endif
                             </p>
                         </div>
-                        <div class="flex items-center gap-1">
-                            <span class="mr-2 text-xs {{ $r->is_active ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-400' }}">{{ $r->is_active ? 'Ativa' : 'Pausada' }}</span>
-                            <button type="button" wire:click="openRuleForm('{{ $r->id }}')" class="btn-secondary px-3 py-1.5 text-xs">Editar</button>
-                            <button type="button" wire:click="toggleRule('{{ $r->id }}', {{ $r->is_active ? 'false' : 'true' }})" class="btn-ghost px-3 py-1.5 text-xs">{{ $r->is_active ? 'Pausar' : 'Reativar' }}</button>
-                            <button type="button" wire:click="deleteRule('{{ $r->id }}')" wire:confirm="Excluir esta regra? A previsão que dependia dela sai do livro." class="btn-ghost px-3 py-1.5 text-xs text-red-700 dark:text-red-400">Excluir</button>
-                        </div>
+                        <span class="text-xs {{ $r->is_active ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-400' }}">{{ $r->is_active ? 'Ativa' : 'Pausada' }}</span>
+                        <x-acoes rodape class="w-full">
+                            <x-acao wire:click="openRuleForm('{{ $r->id }}')">Editar</x-acao>
+                            <x-acao tipo="cancelar" icone="pausar" wire:click="toggleRule('{{ $r->id }}', {{ $r->is_active ? 'false' : 'true' }})">{{ $r->is_active ? 'Pausar' : 'Reativar' }}</x-acao>
+                            <x-acao tipo="remover" wire:click="deleteRule('{{ $r->id }}')" wire:confirm="Excluir esta regra? A previsão que dependia dela sai do livro.">Excluir</x-acao>
+                        </x-acoes>
                     </div>
                 @endforeach
             </div>
@@ -235,9 +235,9 @@
                         <span class="text-slate-500 dark:text-slate-400">
                             {{ count($includePolicyIds) }} marcada(s) de {{ count($incluiveis) }}@if ($includeSearch !== '') (filtradas) @endif
                         </span>
-                        <span class="flex items-center gap-1">
+                        <span class="flex items-center gap-2 flex-wrap">
                             <button type="button" wire:click="selectAllIncludable" class="btn-secondary px-3 py-1 text-xs">Marcar todas{{ $includeSearch !== '' ? ' da busca' : '' }}</button>
-                            <button type="button" wire:click="clearIncludeSelection" class="btn-ghost px-3 py-1 text-xs">Limpar</button>
+                            <x-acao icone="x" wire:click="clearIncludeSelection">Limpar</x-acao>
                         </span>
                     </div>
 

@@ -60,14 +60,12 @@
                                 @endif
                                 <x-calendar-actions :item="$item" :show-person="$membros->count() > 1" />
                             </div>
-                            <div class="flex shrink-0 flex-col items-end gap-1">
-                                <button type="button" data-write wire:click="markDone('{{ $item->id }}')" wire:loading.attr="disabled" class="btn-secondary px-3 py-1 text-xs">Feito hoje</button>
-                                <div class="flex items-center gap-2">
-                                    <button type="button" data-write wire:click="editItem('{{ $item->id }}')" class="btn-ghost px-2 py-1 text-xs">Editar</button>
-                                    <button type="button" data-write wire:click="toggleActive('{{ $item->id }}')" class="text-xs text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">pausar</button>
-                                </div>
-                            </div>
                         </div>
+                        <x-acoes rodape>
+                            <x-acao tipo="confirmar" data-write wire:click="markDone('{{ $item->id }}')" wire:loading.attr="disabled">Feito hoje</x-acao>
+                            <x-acao data-write wire:click="editItem('{{ $item->id }}')">Editar</x-acao>
+                            <x-acao tipo="cancelar" icone="pausar" data-write wire:click="toggleActive('{{ $item->id }}')">Pausar</x-acao>
+                        </x-acoes>
                     </li>
                 @endforeach
             </ul>
@@ -80,15 +78,15 @@
             <p class="text-xs text-slate-400">Sem avisos. Ao retomar, a contagem recomeça de hoje.</p>
             <ul class="space-y-2">
                 @foreach ($pausados as $item)
-                    <li class="flex items-center justify-between gap-3 rounded-xl border border-slate-100 p-3 dark:border-white/10" wire:key="pausado-{{ $item->id }}">
+                    <li class="rounded-xl border border-slate-100 p-3 dark:border-white/10" wire:key="pausado-{{ $item->id }}">
                         <div class="min-w-0">
                             <p class="text-sm font-medium text-slate-600 dark:text-slate-300">{{ $item->name }}</p>
                             <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{{ $item->member->name }} · {{ $item->frequencyLabel() }} <x-registered-by :model="$item" /></p>
                         </div>
-                        <div class="flex shrink-0 items-center gap-2">
-                            <button type="button" data-write wire:click="toggleActive('{{ $item->id }}')" class="btn-secondary px-3 py-1 text-xs">Retomar</button>
-                            <button type="button" data-write wire:click="delete('{{ $item->id }}')" wire:confirm="Remover este item de vez?" class="text-xs text-slate-400 hover:text-red-700 dark:hover:text-red-400">remover</button>
-                        </div>
+                        <x-acoes rodape>
+                            <x-acao tipo="confirmar" icone="iniciar" data-write wire:click="toggleActive('{{ $item->id }}')">Retomar</x-acao>
+                            <x-acao tipo="remover" data-write wire:click="delete('{{ $item->id }}')" wire:confirm="Remover este item de vez?">Remover</x-acao>
+                        </x-acoes>
                     </li>
                 @endforeach
             </ul>
@@ -163,7 +161,7 @@
             <div class="flex items-center gap-3">
                 <button type="submit" class="btn-primary flex-1">Salvar</button>
                 @if ($editingExisting)
-                    <button type="button" data-write wire:click="delete('{{ $editingId }}')" wire:confirm="Remover este item de vez?" class="text-xs text-slate-400 hover:text-red-700 dark:hover:text-red-400">remover</button>
+                    <x-acao tipo="remover" data-write wire:click="delete('{{ $editingId }}')" wire:confirm="Remover este item de vez?">Remover</x-acao>
                 @endif
             </div>
         </form>

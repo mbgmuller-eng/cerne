@@ -98,7 +98,7 @@
                         </ul>
                     </div>
                 @endif
-                <button type="button" wire:click="stop" wire:confirm="Encerrar o programa? O diário continua." class="text-xs text-slate-400 hover:text-red-700">Encerrar o programa</button>
+                <x-acao tipo="cancelar" wire:click="stop" wire:confirm="Encerrar o programa? O diário continua.">Encerrar o programa</x-acao>
             </div>
             <div class="card min-w-0 p-5">
                 <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Seu caminho</h2>

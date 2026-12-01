@@ -29,7 +29,7 @@
                 <button type="button" wire:click="openBalance" class="btn-secondary px-3 py-1.5 text-sm">Atualizar saldo</button>
                 <button type="button" wire:click="openAgreementSim" class="btn-secondary px-3 py-1.5 text-sm">Simular acordo</button>
                 <button type="button" wire:click="openAgreement" class="btn-secondary px-3 py-1.5 text-sm">Registrar acordo</button>
-                <button type="button" wire:click="markPaidOff" wire:confirm="Dar esta dívida como quitada? Use quando ela foi paga por fora, perdoada ou prescreveu." class="btn-ghost px-3 py-1.5 text-sm">Marcar como quitada</button>
+                <x-acao tipo="confirmar" wire:click="markPaidOff" wire:confirm="Dar esta dívida como quitada? Use quando ela foi paga por fora, perdoada ou prescreveu.">Marcar como quitada</x-acao>
             @endif
             @if ($podeSimular)
                 <button type="button" wire:click="openSim" class="btn-secondary px-3 py-1.5 text-sm">Simular antecipação ou portabilidade</button>
@@ -195,16 +195,16 @@
                             <td class="py-2.5 text-right">
                                 <span class="inline-flex flex-wrap justify-end gap-1">
                                     @if ($p->isPaid())
-                                        <button type="button" wire:click="unlink('{{ $p->id }}')" wire:confirm="Desfazer o pagamento desta parcela? A despesa continua no fluxo de caixa." class="btn-ghost px-2 py-1 text-xs">Desfazer</button>
+                                        <x-acao tipo="desfazer" wire:click="unlink('{{ $p->id }}')" wire:confirm="Desfazer o pagamento desta parcela? A despesa continua no fluxo de caixa.">Desfazer</x-acao>
                                     @elseif ($p->status === \App\Enums\DebtInstallmentStatus::Diluted)
-                                        <button type="button" wire:click="reopen('{{ $p->id }}')" class="btn-ghost px-2 py-1 text-xs">Reabrir</button>
+                                        <x-acao tipo="desfazer" wire:click="reopen('{{ $p->id }}')">Reabrir</x-acao>
                                     @else
                                         @if ($debt->isConsortium() && $p->number < $ultimaPaga)
                                             <button type="button" wire:click="skip('{{ $p->id }}')" wire:confirm="Marcar esta parcela como pulada? Ela não foi paga e o valor foi diluído nas seguintes." class="btn-ghost px-2 py-1 text-xs">Pulada</button>
                                         @endif
-                                        <button type="button" wire:click="openPay('{{ $p->id }}')" class="btn-secondary px-2 py-1 text-xs">Pagar</button>
-                                        <button type="button" wire:click="openLink('{{ $p->id }}')" class="btn-ghost px-2 py-1 text-xs">Vincular despesa</button>
-                                        <button type="button" wire:click="openInstallment('{{ $p->id }}')" class="btn-ghost px-2 py-1 text-xs">Ajustar</button>
+                                        <x-acao tipo="confirmar" icone="dinheiro" wire:click="openPay('{{ $p->id }}')">Pagar</x-acao>
+                                        <x-acao icone="mais" wire:click="openLink('{{ $p->id }}')">Vincular despesa</x-acao>
+                                        <x-acao wire:click="openInstallment('{{ $p->id }}')">Ajustar</x-acao>
                                     @endif
                                 </span>
                             </td>
@@ -346,7 +346,7 @@
                         @endif
                         O índice do reajuste novo é o que a administradora aplicou.
                     </span>
-                    <button type="button" wire:click="useSuggestedAdjustment" class="btn-ghost px-2 py-1 text-xs">Usar este percentual</button>
+                    <x-acao icone="certo" wire:click="useSuggestedAdjustment">Usar este percentual</x-acao>
                 </div>
             @endif
             @if ($previaReajuste)
@@ -531,9 +531,9 @@
                                 <p class="mt-1 text-xs text-slate-400">Depois da entrada.</p>
                                 @error('agSimRows.'.$i.'.installments') <p class="mt-1 text-xs text-red-700 dark:text-red-400">{{ $message }}</p> @enderror
                             </div>
-                            <div class="flex items-end">
+                            <div class="flex items-end flex-wrap">
                                 @if (count($agSimRows) > 1)
-                                    <button type="button" wire:click="removeAgreementSimRow({{ $i }})" class="btn-ghost px-2 py-2 text-xs text-red-700 dark:text-red-400" aria-label="Remover proposta">Remover</button>
+                                    <x-acao tipo="remover" wire:click="removeAgreementSimRow({{ $i }})" aria-label="Remover proposta">Remover</x-acao>
                                 @endif
                             </div>
                         </div>
@@ -623,7 +623,7 @@
                 <div class="space-y-3 rounded-xl border border-brand-200 bg-brand-50/40 p-4 dark:border-brand-500/30 dark:bg-brand-500/5" data-simulation-comparison>
                     <div class="flex flex-wrap items-baseline justify-between gap-2">
                         <p class="text-sm font-semibold text-slate-900 dark:text-white">Comparação com «{{ $c['name'] }}» ({{ $c['date']->format('d/m/Y') }})</p>
-                        <button type="button" wire:click="clearComparison" class="text-xs text-slate-500 underline dark:text-slate-400">Parar de comparar</button>
+                        <x-acao icone="x" wire:click="clearComparison">Parar de comparar</x-acao>
                     </div>
                     <div class="grid gap-3 text-sm tabular-nums @sm:grid-cols-2 *:min-w-0">
                         <div>
@@ -682,8 +682,8 @@
                                     @if ($agSimResult !== [])
                                         <button type="button" wire:click="compareWithSaved('{{ $sim['id'] }}')" class="btn-secondary px-2.5 py-1 text-xs @if ($agCompareId === $sim['id']) ring-2 ring-brand-500 @endif">Comparar com a atual</button>
                                     @endif
-                                    <button type="button" wire:click="openSavedSimulation('{{ $sim['id'] }}')" class="btn-ghost px-2.5 py-1 text-xs">Abrir</button>
-                                    <button type="button" wire:click="deleteSavedSimulation('{{ $sim['id'] }}')" wire:confirm="Excluir esta simulação guardada?" class="btn-ghost px-2.5 py-1 text-xs text-red-700 dark:text-red-400">Excluir</button>
+                                    <x-acao icone="abrir" wire:click="openSavedSimulation('{{ $sim['id'] }}')">Abrir</x-acao>
+                                    <x-acao tipo="remover" wire:click="deleteSavedSimulation('{{ $sim['id'] }}')" wire:confirm="Excluir esta simulação guardada?">Excluir</x-acao>
                                 </div>
                             </li>
                         @endforeach
@@ -937,7 +937,7 @@
                 </div>
             @endif
             <div class="flex flex-wrap items-center justify-between gap-3">
-                <button type="button" wire:click="deleteDebt" wire:confirm="Apagar este contrato e o cronograma? As despesas já lançadas continuam no fluxo de caixa." class="btn-ghost px-3 py-1.5 text-xs text-red-700 dark:text-red-400">Apagar contrato</button>
+                <x-acao tipo="remover" wire:click="deleteDebt" wire:confirm="Apagar este contrato e o cronograma? As despesas já lançadas continuam no fluxo de caixa.">Apagar contrato</x-acao>
                 <button type="submit" class="btn-primary px-4 py-2 text-sm">{{ $impactoDono ? 'Confirmar e salvar' : 'Salvar' }}</button>
             </div>
         </form>

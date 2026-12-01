@@ -22,7 +22,7 @@
                 <p class="text-sm text-slate-700 dark:text-slate-300">
                     <span class="font-semibold">{{ $l->regionLabel() }}</span> · {{ mb_strtolower($l->status->label()) }}
                     @if ($l->avoidLoads() !== []) · evitar {{ implode(', ', array_map(fn ($c) => mb_strtolower($c->label()), $l->avoidLoads())) }} @endif
-                    · <a href="{{ $l->followup_id ? route('health.followups.show', $l->followup_id) : route('health.card.index') }}" wire:navigate class="text-saude-800 underline dark:text-saude-200">abrir</a>
+                    · <a href="{{ $l->followup_id ? route('health.followups.show', $l->followup_id) : route('health.card.index') }}" wire:navigate class="text-saude-800 underline dark:text-saude-200">Abrir</a>
                 </p>
             @endforeach
             @if ($sugestoes['limitations']->contains(fn ($l) => $l->status === LimitationStatus::Investigating))

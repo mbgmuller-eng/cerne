@@ -137,9 +137,9 @@
                         <p class="text-sm font-medium text-slate-800 dark:text-slate-200">Como ficou a dor neste treino?</p>
                         @include('livewire.health.partials.pain-scale', ['modelo' => 'painValue', 'valor' => $painValue])
                         @error('painValue') <p class="text-xs text-red-700 dark:text-red-400">{{ $message }}</p> @enderror
-                        <div class="flex items-center gap-3">
+                        <div class="flex items-center gap-3 flex-wrap">
                             <button type="button" wire:click="savePain" class="btn-primary px-3 py-1.5 text-sm">Salvar nota</button>
-                            <button type="button" wire:click="$set('painFor', null)" class="text-xs text-slate-400">Agora não</button>
+                            <x-acao icone="x" wire:click="$set('painFor', null)">Agora não</x-acao>
                         </div>
                     </div>
                 @endif
@@ -160,7 +160,7 @@
                                         @if ($e->note) <p class="text-xs text-slate-500 dark:text-slate-400">{{ $e->note }}</p> @endif
                                         <x-gym.instructions :exercise="$e" />
                                     </div>
-                                    <button type="button" data-write wire:click="removeExercise('{{ $e->id }}')" class="shrink-0 text-xs text-slate-400 hover:text-red-700">remover</button>
+                                    <x-acao tipo="remover" class="shrink-0" data-write wire:click="removeExercise('{{ $e->id }}')">Remover</x-acao>
                                 </li>
                             @endforeach
                         </ul>
@@ -208,13 +208,13 @@
                                             <td class="py-1.5 pr-3"><span @class(['whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium', 'bg-emerald-100 text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-300' => $s->attended, 'bg-red-100 text-red-900 dark:bg-red-500/15 dark:text-red-300' => ! $s->attended])>{{ $s->attended ? 'Presente' : 'Faltou' }}</span></td>
                                             <td class="py-1.5 pr-3 tabular-nums">
                                                 @if ($s->attended && $s->pain === null)
-                                                    <button type="button" data-write wire:click="askPain('{{ $s->id }}')" class="whitespace-nowrap text-xs font-medium text-amber-700 hover:underline dark:text-amber-400">informar</button>
+                                                    <x-acao data-write wire:click="askPain('{{ $s->id }}')">Informar</x-acao>
                                                 @else
                                                     {{ $s->pain ?? '-' }}
                                                 @endif
                                             </td>
                                             <td class="py-1.5 pr-3 text-xs text-slate-500 dark:text-slate-400">{{ $s->gym_session_id ? 'Treino da Academia. ' : '' }}{{ $s->note }} <x-registered-by :model="$s" /></td>
-                                            <td class="py-1.5 text-right"><button type="button" data-write wire:click="deleteSession('{{ $s->id }}')" wire:confirm="Excluir este registro?" class="text-xs text-slate-400 hover:text-red-700">excluir</button></td>
+                                            <td class="py-1.5 text-right"><x-acao tipo="remover" data-write wire:click="deleteSession('{{ $s->id }}')" wire:confirm="Excluir este registro?">Excluir</x-acao></td>
                                         </tr>
                                     @endforeach
                                 </tbody>
@@ -223,10 +223,10 @@
                     @endif
                 </div>
 
-                <div data-write class="flex flex-wrap items-center gap-3 text-xs">
-                    <button type="button" wire:click="toggleActivity('{{ $escolhida->id }}')" class="text-slate-500 hover:underline dark:text-slate-400">{{ $escolhida->is_active ? 'Encerrar atividade' : 'Retomar atividade' }}</button>
-                    <button type="button" wire:click="deleteActivity('{{ $escolhida->id }}')" wire:confirm="Excluir a atividade, os exercícios e as presenças dela?" class="text-slate-400 hover:text-red-700">Excluir atividade</button>
-                </div>
+                <x-acoes rodape data-write>
+                    <x-acao tipo="cancelar" icone="{{ $escolhida->is_active ? 'pausar' : 'iniciar' }}" wire:click="toggleActivity('{{ $escolhida->id }}')">{{ $escolhida->is_active ? 'Encerrar atividade' : 'Retomar atividade' }}</x-acao>
+                    <x-acao tipo="remover" wire:click="deleteActivity('{{ $escolhida->id }}')" wire:confirm="Excluir a atividade, os exercícios e as presenças dela?">Excluir atividade</x-acao>
+                </x-acoes>
             </div>
         @endif
 

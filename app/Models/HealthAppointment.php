@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable(['professional_id', 
     'profile_id', 'member_id', 'kind', 'title', 'professional_name', 'specialty', 'location', 'address', 'phone',
     'booked_by_name', 'booked_with_name', 'scheduled_at', 'notes', 'created_by_member_id', 'created_by_user_id', 'escort_user_id', 'status', 'status_at', 'status_by_user_id',
+    'result_expected_on', 'result_ready', 'result_report_id',
     'routine_id',
 ])]
 class HealthAppointment extends Model
@@ -51,6 +52,12 @@ class HealthAppointment extends Model
         return $this->belongsToMany(HealthFollowup::class, 'health_followup_appointment', 'appointment_id', 'followup_id');
     }
 
+    /** Os exames de um pedido marcados neste compromisso. */
+    public function examItems(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(HealthExamItem::class, 'appointment_id')->orderBy('position');
+    }
+
     public function documents(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $this->hasMany(Document::class, 'health_appointment_id');
@@ -67,6 +74,8 @@ class HealthAppointment extends Model
             'kind' => HealthAppointmentKind::class,
             'status' => \App\Enums\HealthAppointmentStatus::class,
             'status_at' => 'datetime',
+            'result_expected_on' => 'date',
+            'result_ready' => 'boolean',
             'scheduled_at' => 'datetime',
             'title' => Sensitive::class,
             'professional_name' => Sensitive::class,

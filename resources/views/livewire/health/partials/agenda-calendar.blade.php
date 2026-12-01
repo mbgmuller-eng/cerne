@@ -28,10 +28,10 @@
                 @if (! $consultaAberta->isPast() && $consultaAberta->status === \App\Enums\HealthAppointmentStatus::Scheduled)
                     <x-calendar-actions :consulta="$consultaAberta" :show-person="$ehCasal" />
                 @endif
-                <div class="mt-4 flex items-center justify-end gap-2">
-                    <button type="button" wire:click="delete('{{ $consultaAberta->id }}')" wire:confirm="Remover este agendamento?" class="text-xs text-slate-400 hover:text-red-700 dark:hover:text-red-400">remover</button>
-                    <button type="button" wire:click="editAppointment('{{ $consultaAberta->id }}')" class="btn-secondary px-3 py-1.5 text-xs">Editar</button>
-                </div>
+                <x-acoes rodape class="mt-4">
+                    <x-acao data-write wire:click="editAppointment('{{ $consultaAberta->id }}')">Editar</x-acao>
+                    <x-acao tipo="remover" data-write wire:click="delete('{{ $consultaAberta->id }}')" wire:confirm="Remover este agendamento?">Remover</x-acao>
+                </x-acoes>
             </div>
         @elseif ($cuidadoAberto)
             <p class="text-xs"><a href="{{ route('health.care.index') }}" class="font-medium text-saude-800 hover:underline dark:text-saude-200">Abrir em Cuidados e itens</a></p>

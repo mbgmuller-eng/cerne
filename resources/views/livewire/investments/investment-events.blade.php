@@ -44,7 +44,7 @@
                             </label>
                             <input type="text" inputmode="decimal" wire:model.live.debounce.400ms="tax" class="input mt-1.5" autocomplete="off">
                             @if ($type === TransactionType::Jcp->value)
-                                <button type="button" wire:click="applyJcpTax" class="mt-1 text-xs font-medium text-brand-700 hover:underline dark:text-accent-400">O JCP sai com 15% retido: aplicar</button>
+                                <x-acao tipo="confirmar" class="mt-1" wire:click="applyJcpTax">O JCP sai com 15% retido: aplicar</x-acao>
                             @endif
                             @error('tax') <p class="mt-1 text-xs text-red-700 dark:text-red-400">{{ $message }}</p> @enderror
                         </div>

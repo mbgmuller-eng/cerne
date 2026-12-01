@@ -353,9 +353,9 @@
                                         <p class="mt-1 text-xs text-slate-400">{{ $e['notes'] }}</p>
                                     @endif
                                 </div>
-                                <div class="flex shrink-0 items-center gap-1">
-                                    <button type="button" wire:click="openSwap({{ $w }}, {{ $i }})" class="btn-ghost px-2 py-1 text-xs">Trocar</button>
-                                    <button type="button" wire:click="removeExercise({{ $w }}, {{ $i }})" class="btn-ghost px-2 py-1 text-xs text-red-700 dark:text-red-400">Remover</button>
+                                <div class="flex shrink-0 items-center gap-2 flex-wrap">
+                                    <x-acao icone="trocar" wire:click="openSwap({{ $w }}, {{ $i }})">Trocar</x-acao>
+                                    <x-acao tipo="remover" wire:click="removeExercise({{ $w }}, {{ $i }})">Remover</x-acao>
                                 </div>
                             </li>
                         @endforeach

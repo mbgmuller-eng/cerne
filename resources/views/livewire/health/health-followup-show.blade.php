@@ -143,16 +143,16 @@
                             <p><x-registered-by :model="$linha['by']" /></p>
                         @endif
                         @if ($linha['type'] === 'appointment')
-                            <button type="button" data-write wire:click="detachAppointment('{{ $linha['id'] }}')" class="text-xs text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">tirar do acompanhamento</button>
+                            <x-acao tipo="cancelar" icone="x" data-write wire:click="detachAppointment('{{ $linha['id'] }}')">Tirar do acompanhamento</x-acao>
                         @elseif ($linha['type'] === 'note')
-                            <button type="button" data-write wire:click="deleteNote('{{ $linha['id'] }}')" wire:confirm="Excluir esta anotação?" class="text-xs text-slate-400 hover:text-red-700">excluir</button>
+                            <x-acao tipo="remover" data-write wire:click="deleteNote('{{ $linha['id'] }}')" wire:confirm="Excluir esta anotação?">Excluir</x-acao>
                         @elseif ($linha['type'] === 'request')
                             <div class="mt-1 flex flex-wrap items-center gap-2">
                                 <span class="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-500/15 dark:text-amber-300">Falta agendar</span>
-                                <a href="{{ route('health.exams.show', $linha['id']) }}" wire:navigate class="btn-secondary px-3 py-1 text-xs">Abrir pedido</a>
+                                <x-acao icone="abrir" :href="route('health.exams.show', $linha['id'])" wire:navigate>Abrir pedido</x-acao>
                             </div>
                         @elseif ($linha['type'] === 'result' && $linha['by']?->request_id)
-                            <a href="{{ route('health.exams.show', $linha['by']->request_id) }}" wire:navigate class="text-xs font-medium text-saude-800 hover:underline dark:text-saude-200">Ver o resultado no pedido</a>
+                            <x-acao icone="abrir" :href="route('health.exams.show', $linha['by']->request_id)" wire:navigate>Ver o resultado no pedido</x-acao>
                         @endif
                     </li>
                 @endforeach
@@ -171,16 +171,16 @@
         </div>
     @endif
 
-    <div data-write class="flex flex-wrap items-center gap-3 text-xs">
-        <button type="button" wire:click="open('edit')" class="text-slate-500 hover:underline dark:text-slate-400">Editar nome e data</button>
+    <x-acoes data-write>
+        <x-acao wire:click="open('edit')">Editar nome e data</x-acao>
         @if ($confirmingDelete)
-            <span class="text-slate-500 dark:text-slate-400">Anotações, pedidos sem data e o programa saem junto. O que está na Ficha de Saúde continua.</span>
-            <button type="button" wire:click="delete" class="font-medium text-red-700 hover:underline dark:text-red-400">Excluir mesmo</button>
-            <button type="button" wire:click="$set('confirmingDelete', false)" class="text-slate-400">Não</button>
+            <span class="text-xs text-slate-500 dark:text-slate-400">Anotações, pedidos sem data e o programa saem junto. O que está na Ficha de Saúde continua.</span>
+            <x-acao tipo="remover" wire:click="delete">Excluir mesmo</x-acao>
+            <x-acao icone="x" wire:click="$set('confirmingDelete', false)">Não</x-acao>
         @else
-            <button type="button" wire:click="$set('confirmingDelete', true)" class="text-slate-400 hover:text-red-700">Excluir acompanhamento</button>
+            <x-acao tipo="remover" wire:click="$set('confirmingDelete', true)">Excluir acompanhamento</x-acao>
         @endif
-    </div>
+    </x-acoes>
 
     @if ($panel === 'edit')
         <form wire:submit="saveEdit" class="card space-y-3 p-5">

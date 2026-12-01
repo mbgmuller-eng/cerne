@@ -4,12 +4,16 @@ namespace App\Livewire\Health\Exams;
 
 use App\Livewire\Concerns\RequiresPersonalHealth;
 use App\Livewire\Health\Exams\Concerns\FindsExamPeople;
+use App\Models\HealthAppointment;
+use App\Models\HealthExamItem;
 use App\Models\HealthExamRequest;
+use App\Services\HealthExamForecastService;
 use App\Services\HealthExamReadingService;
 use App\Support\Forms\FormConsequence;
 use App\Support\ProfileContext;
 use InvalidArgumentException;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 
@@ -21,17 +25,45 @@ class HealthExamUpload extends Component
     #[Locked]
     public ?string $pedidoId = null;
 
+    /** O compromisso sem pedido que este laudo resolve. */
+    #[Locked]
+    public ?string $appointmentId = null;
+
+    /** @var list<string> os exames do pedido em cujo botão "Enviar PDF" a pessoa tocou: a revisão já vem com eles marcados */
+    #[Locked]
+    public array $itemIds = [];
+
     public string $memberId = '';
 
     public $arquivo = null;
 
     public bool $open = false;
 
-    public function mount(?string $pedidoId = null): void
+    public function mount(?string $pedidoId = null, ?string $appointmentId = null): void
     {
         $this->abortUnlessHealthParticipant();
         $this->pedidoId = $pedidoId !== null ? HealthExamRequest::query()->findOrFail($pedidoId)->id : null;
         $this->memberId = $this->defaultPersonId();
+
+        $consulta = $appointmentId !== null ? app(HealthExamForecastService::class)->awaitingWithoutOrder($appointmentId) : null;
+
+        if ($consulta !== null) {
+            $this->appointmentId = $consulta->id;
+            $this->memberId = $consulta->member_id;
+            $this->open = true;
+        }
+    }
+
+    #[On('open-exam-upload')]
+    public function openFor(string $itemId): void
+    {
+        if ($this->pedidoId === null) {
+            return;
+        }
+
+        $this->itemIds = HealthExamItem::query()->where('request_id', $this->pedidoId)->whereNull('report_id')->whereKey($itemId)->pluck('id')->all();
+        $this->open = true;
+        $this->dispatch('exam-upload-opened');
     }
 
     public function send(HealthExamReadingService $leitor): void
@@ -44,15 +76,17 @@ class HealthExamUpload extends Component
 
         $pedido = $this->pedidoId !== null ? HealthExamRequest::query()->findOrFail($this->pedidoId) : null;
 
+        $consulta = $this->appointmentId !== null ? app(HealthExamForecastService::class)->awaitingWithoutOrder($this->appointmentId) : null;
+
         try {
-            $leitura = $leitor->request($this->personOrFail($pedido?->member_id ?? $this->memberId), $pedido, $this->arquivo, $this->author());
+            $leitura = $leitor->request($this->personOrFail($pedido?->member_id ?? $consulta?->member_id ?? $this->memberId), $pedido, $this->arquivo, $this->author(), $consulta);
         } catch (InvalidArgumentException $e) {
             $this->addError('arquivo', $e->getMessage());
 
             return;
         }
 
-        $this->redirect(route('health.exams.reading', $leitura->id), navigate: true);
+        $this->redirect(route('health.exams.reading', ['leitura' => $leitura->id] + ($this->itemIds !== [] ? ['exames' => implode(',', $this->itemIds)] : [])), navigate: true);
     }
 
     public function render(HealthExamReadingService $leitor)
@@ -64,6 +98,8 @@ class HealthExamUpload extends Component
             'restantes' => max(0, (int) config('cerne.ai.exam_reads_per_day') - $leitor->readsToday($perfil)),
             'pessoas' => $this->pedidoId === null ? $this->people() : collect(),
             'consequencia' => FormConsequence::examReading(),
+            'doCompromisso' => $this->appointmentId !== null ? HealthAppointment::query()->find($this->appointmentId) : null,
+            'dosExames' => $this->itemIds !== [] ? HealthExamItem::query()->whereIn('id', $this->itemIds)->get() : collect(),
         ]);
     }
 }

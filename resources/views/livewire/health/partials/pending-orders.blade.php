@@ -7,7 +7,7 @@
                 <span class="block text-sm font-medium text-slate-800 dark:text-slate-200">{{ ($comPessoa ?? false) ? $p->member->name.' · ' : '' }}{{ $p->title }}</span>
                 <span class="block text-xs text-slate-500 dark:text-slate-400">Falta agendar: {{ $esperando->implode(', ') }}</span>
             </span>
-            <a href="{{ route('health.exams.show', $p->id) }}" wire:navigate class="btn-secondary shrink-0 px-3 py-1 text-xs">Abrir pedido</a>
+            <x-acao icone="abrir" :href="route('health.exams.show', $p->id)" wire:navigate>Abrir pedido</x-acao>
         </li>
     @endforeach
 </ul>

@@ -24,7 +24,7 @@
             @if ($l->professional || $l->informed_on) <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ $l->professional }}@if ($l->professional && $l->informed_on) · @endif{{ $l->informed_on?->format('d/m/Y') }}</p> @endif
             @if ($naFicha) <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ \App\Support\Health\HealthOrigins::labelOf($l) }}@if ($l->since_year) · desde {{ $l->since_year }}@endif</p> @elseif ($l->since_year) <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Desde {{ $l->since_year }}</p> @endif
             @if ($l->runningAnswer()) <p class="text-xs text-slate-500 dark:text-slate-400">Corrida: {{ $l->runningAnswer() === 'yes' ? 'pode' : 'ainda não' }}.</p> @endif
-            <button type="button" data-write wire:click="edit('{{ $l->id }}')" class="mt-1 text-xs text-slate-500 underline dark:text-slate-400">editar</button>
+            <x-acao class="mt-1" data-write wire:click="edit('{{ $l->id }}')">Editar</x-acao>
         </div>
     @endforeach
 
@@ -69,7 +69,7 @@
                 <button type="submit" class="btn-primary px-3 py-1.5 text-sm">{{ $editingId ? 'Salvar alterações' : 'Salvar limitação' }}</button>
                 <button type="button" wire:click="$set('open', false)" class="text-xs text-slate-400">Cancelar</button>
                 @if ($editingId)
-                    <button type="button" wire:click="delete('{{ $editingId }}')" wire:confirm="Excluir esta limitação? O que a revisão tirou do treino passa a poder voltar." class="text-xs text-slate-400 hover:text-red-700">Excluir</button>
+                    <x-acao tipo="remover" wire:click="delete('{{ $editingId }}')" wire:confirm="Excluir esta limitação? O que a revisão tirou do treino passa a poder voltar.">Excluir</x-acao>
                 @endif
             </div>
         </form>

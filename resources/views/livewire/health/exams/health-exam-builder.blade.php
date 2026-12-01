@@ -105,9 +105,9 @@
                             <ul class="space-y-3">
                                 @foreach ($doGrupo as $i => $s)
                                     <li class="rounded-xl border border-slate-100 p-3 dark:border-white/10" wire:key="marcado-{{ md5($s['name']) }}">
-                                        <div class="flex items-start justify-between gap-3">
+                                        <div class="flex items-start justify-between gap-3 flex-wrap">
                                             <span class="min-w-0 text-sm font-medium text-slate-800 dark:text-slate-200">{{ $s['name'] }}</span>
-                                            <button type="button" wire:click="remove({{ $i }})" class="shrink-0 text-xs text-slate-400 hover:text-red-700">remover</button>
+                                            <x-acao tipo="remover" class="shrink-0" wire:click="remove({{ $i }})">Remover</x-acao>
                                         </div>
                                         <div class="mt-2 grid gap-2 sm:grid-cols-[minmax(0,1fr)_11rem]">
                                             <div>
