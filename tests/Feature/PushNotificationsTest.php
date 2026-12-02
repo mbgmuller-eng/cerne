@@ -123,8 +123,28 @@ class PushNotificationsTest extends TestCase
         );
         $this->assertSame($usuario->id, PushDelivery::query()->value('user_id'));
 
-        // Nada que identifique o aparelho ou o aviso é guardado.
-        $this->assertSame(['id', 'user_id', 'kind', 'status', 'http_status', 'created_at'], array_keys(DB::table('push_deliveries')->first() instanceof \stdClass ? (array) DB::table('push_deliveries')->first() : []));
+        // Nada que identifique o aparelho ou o aviso é guardado: só o domínio do serviço e o motivo.
+        $this->assertSame(
+            ['id', 'user_id', 'kind', 'status', 'service', 'http_status', 'reason', 'created_at'],
+            array_keys((array) DB::table('push_deliveries')->first()),
+        );
+    }
+
+    public function test_o_registro_guarda_o_servico_e_o_motivo_sem_o_endereco_do_aparelho(): void
+    {
+        $usuario = User::factory()->create();
+        $aparelho = $usuario->updatePushSubscription(self::ENDPOINT, 'chave', 'token');
+        $corpo = 'push subscription has unsubscribed or expired. '.self::ENDPOINT.' fim';
+        $relatorio = new MessageSentReport(new PsrRequest('POST', self::ENDPOINT), new PsrResponse(410, [], $corpo), false, 'Gone');
+
+        event(new NotificationFailed($relatorio, $aparelho, new WebPushMessage));
+
+        $registro = PushDelivery::query()->firstOrFail();
+        $this->assertSame(parse_url(self::ENDPOINT, PHP_URL_HOST), $registro->service);
+        $this->assertStringContainsString('Gone', $registro->reason);
+        $this->assertStringContainsString('unsubscribed or expired', $registro->reason);
+        $this->assertStringNotContainsString('https://', $registro->reason);
+        $this->assertStringNotContainsString(self::ENDPOINT, $registro->reason);
     }
 
     public function test_o_registro_de_entrega_dura_60_dias(): void

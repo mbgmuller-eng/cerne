@@ -97,6 +97,8 @@
                 <p class="text-sm text-slate-700 dark:text-slate-300">
                     {{ $falha->created_at->format('d/m H:i') }} · {{ \Illuminate\Support\Str::headline($falha->kind) }} ·
                     {{ $falha->status === 'expired' ? 'o aparelho não existe mais (a inscrição foi apagada)' : 'falhou' }}{{ $falha->http_status ? ' (resposta '.$falha->http_status.')' : '' }}
+                    @if ($falha->service) · {{ $falha->service }} @endif
+                    @if ($falha->reason) · <span class="text-slate-500 dark:text-slate-400">{{ $falha->reason }}</span> @endif
                 </p>
             @endforeach
         </section>

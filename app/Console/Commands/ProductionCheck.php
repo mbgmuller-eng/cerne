@@ -102,6 +102,8 @@ class ProductionCheck extends Command
         $this->secao('Notificações');
         $this->item('Chaves VAPID válidas', $this->vapidValida(),
             'Faltam chaves ou o assunto, ou algum valor está malformado (ex.: duas linhas do .env coladas numa). A notificação push falha silenciosamente mesmo com a pessoa inscrita. Gere um par novo com php artisan webpush:vapid e confira VAPID_SUBJECT (mailto:).', aviso: true);
+        $this->item('Chave VAPID pública combina com a privada', $this->vapidParCombina(),
+            'A chave pública do .env não é a da chave privada: o aparelho se inscreve e todo envio é recusado ou tratado como "aparelho que não existe mais". Gere um par novo com php artisan webpush:vapid, ponha as DUAS no .env e peça a cada pessoa para ativar os avisos de novo.', aviso: true);
 
         $this->secao('Investimentos');
         $this->item('Cotações de USDT, BTC e ETH em dia', app(\App\Services\CurrencyRateService::class)->isFresh(),
@@ -186,6 +188,14 @@ class ProductionCheck extends Command
         } catch (\Throwable) {
             return false;
         }
+    }
+
+    private function vapidParCombina(): bool
+    {
+        return \App\Support\VapidKeys::matches(
+            (string) config('webpush.vapid.public_key'),
+            (string) config('webpush.vapid.private_key'),
+        );
     }
 
     private function bancoResponde(): bool

@@ -30,7 +30,7 @@ class PushDeliveryRecorder
 
     public function sent(NotificationSent $evento): void
     {
-        $this->record($evento->subscription->subscribable_id, PushDelivery::SENT, null);
+        $this->record($evento->subscription->subscribable_id, PushDelivery::SENT, null, $evento->subscription->endpoint ?? null);
     }
 
     public function failed(NotificationFailed $evento): void
@@ -41,7 +41,27 @@ class PushDeliveryRecorder
             $evento->subscription->subscribable_id,
             $expirou ? PushDelivery::EXPIRED : PushDelivery::FAILED,
             $evento->report->getResponse()?->getStatusCode(),
+            $evento->subscription->endpoint ?? null,
+            $this->reasonOf($evento),
         );
+    }
+
+    /**
+     * O motivo que o serviço de push deu (frase da resposta e, se vier, o corpo), sem endereço nem token e cortado: serve para separar chave
+     * recusada de inscrição vencida, e não pode carregar dado de ninguém.
+     */
+    private function reasonOf(NotificationFailed $evento): ?string
+    {
+        try {
+            $corpo = $evento->report->getResponse()?->getBody();
+            $texto = trim($evento->report->getReason().' '.($corpo === null ? '' : (string) $corpo));
+            $texto = (string) preg_replace('#https?://\S+#i', '[endereço]', $texto);
+            $texto = (string) preg_replace('/\s+/', ' ', $texto);
+
+            return $texto === '' ? null : mb_substr($texto, 0, 200);
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     /** @return array{sent: int, failed: int, expired: int} */
@@ -55,12 +75,21 @@ class PushDeliveryRecorder
         $this->tally = ['sent' => 0, 'failed' => 0, 'expired' => 0];
     }
 
-    private function record(mixed $userId, string $status, ?int $http): void
+    private function record(mixed $userId, string $status, ?int $http, ?string $endpoint = null, ?string $reason = null): void
     {
         $this->tally[$status]++;
 
         try {
-            PushDelivery::create(['user_id' => (string) $userId, 'kind' => $this->kind, 'status' => $status, 'http_status' => $http]);
+            $servico = $endpoint === null ? null : (strtolower((string) parse_url($endpoint, PHP_URL_HOST)) ?: null);
+
+            PushDelivery::create([
+                'user_id' => (string) $userId,
+                'kind' => $this->kind,
+                'status' => $status,
+                'service' => $servico === null ? null : mb_substr($servico, 0, 60),
+                'http_status' => $http,
+                'reason' => $reason,
+            ]);
         } catch (Throwable $e) {
             report($e);
         }

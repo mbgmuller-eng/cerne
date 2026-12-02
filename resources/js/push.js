@@ -72,6 +72,33 @@ async function subscribe(registration) {
     }
 }
 
+/** A inscrição só vale para a chave com que foi criada: se a do servidor mudou, ela nunca recebe nada. */
+function usesCurrentKey(subscription) {
+    const bytes = subscription.options?.applicationServerKey;
+
+    if (!bytes) {
+        return true; // o navegador não diz: não dá para afirmar que está errada
+    }
+
+    const current = urlBase64ToUint8Array(meta('vapid-public-key'));
+    const have = new Uint8Array(bytes);
+
+    return have.length === current.length && have.every((byte, index) => byte === current[index]);
+}
+
+/** A inscrição que o aparelho já tem, se ainda vale; senão solta a velha e cria uma nova com a chave de hoje. */
+async function ensureSubscription(registration, subscription) {
+    if (subscription && usesCurrentKey(subscription)) {
+        return subscription;
+    }
+
+    if (subscription) {
+        await subscription.unsubscribe();
+    }
+
+    return subscribe(registration);
+}
+
 async function tellServer(subscription) {
     const response = await fetch('/preferencias/push', {
         method: 'POST',
@@ -128,7 +155,7 @@ const push = {
 
         try {
             const { registration, subscription } = await currentSubscription();
-            const active = subscription ?? (await subscribe(registration));
+            const active = await ensureSubscription(registration, subscription);
 
             if (!(await tellServer(active))) {
                 return { ok: false, reason: 'servidor' };
@@ -189,6 +216,33 @@ const push = {
     },
 
     /**
+     * O serviço de push disse que a inscrição deste aparelho não existe mais, mas o navegador ainda a guarda (por isso a tela segue "ativa" e não
+     * oferece Ativar). Solta essa inscrição, cria outra e entrega ao servidor.
+     */
+    async repair() {
+        try {
+            const { registration, subscription } = await currentSubscription();
+
+            if (subscription) {
+                await subscription.unsubscribe();
+            }
+
+            const fresh = await subscribe(registration);
+
+            if (!(await tellServer(fresh))) {
+                return { ok: false };
+            }
+
+            memory.write(`cerne.push.${meta('push-user')}`, { endpoint: fresh.endpoint, at: Date.now() });
+            document.querySelector('meta[name="push-wanted"]')?.setAttribute('content', '1');
+
+            return { ok: true };
+        } catch {
+            return { ok: false };
+        }
+    },
+
+    /**
      * Quem já ligou o push (e já deu a permissão) fica com o aparelho em dia: refaz a inscrição perdida e avisa o servidor de novo, no máximo
      * uma vez por dia por aparelho. Nunca pede permissão.
      */
@@ -202,7 +256,7 @@ const push = {
 
         try {
             const { registration, subscription } = await currentSubscription();
-            const active = subscription ?? (await subscribe(registration));
+            const active = await ensureSubscription(registration, subscription);
             const last = memory.read(`cerne.push.${user}`);
 
             if (!force && last?.endpoint === active.endpoint && Date.now() - last.at < DAY) {
@@ -314,7 +368,13 @@ function deviceScreen() {
             this.message = '';
 
             try {
-                const result = await window.cernePush.test();
+                let result = await window.cernePush.test();
+
+                // Inscrição vencida: o navegador ainda a guarda, então a tela nem oferece Ativar. Refaz uma vez, sozinho, e repete o teste.
+                if (result.sent === 0 && result.expired > 0 && (await window.cernePush.repair()).ok) {
+                    result = await window.cernePush.test();
+                }
+
                 this.busy = false;
 
                 if (result.devices === 0) {
@@ -323,7 +383,7 @@ function deviceScreen() {
                 } else if (result.sent > 0) {
                     this.phase = 'enviado';
                 } else if (result.expired > 0) {
-                    this.message = 'O serviço de avisos não reconhece mais este aparelho. Toque em Ativar de novo.';
+                    this.message = 'O serviço de avisos do navegador recusou este aparelho, mesmo com uma inscrição nova. Avise o suporte do Cerne.';
                     this.phase = 'inicio';
                 } else {
                     this.message = 'O envio falhou agora. Tente de novo em instantes.';

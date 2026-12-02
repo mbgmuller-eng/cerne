@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 
 /** Uma tentativa de entrega de push a um aparelho. Só dado técnico: ver a migração. */
-#[Fillable(['user_id', 'kind', 'status', 'http_status'])]
+#[Fillable(['user_id', 'kind', 'status', 'service', 'http_status', 'reason'])]
 class PushDelivery extends Model
 {
     public const SENT = 'sent';
