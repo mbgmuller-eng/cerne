@@ -15,7 +15,7 @@
         {{-- O estado é o do aparelho de verdade (resources/js/push.js), nunca um interruptor que só parece ligado. --}}
         <div x-data="pushConta" wire:ignore.self class="space-y-3 border-t border-slate-100 pt-4 dark:border-white/10" data-push-aparelho>
             <div class="flex flex-wrap items-center justify-between gap-2">
-                <p class="text-sm font-medium text-slate-800 dark:text-slate-200">Push no celular</p>
+                <p class="text-sm font-medium text-slate-800 dark:text-slate-200">Avisos neste aparelho (push)</p>
                 <span x-show="state === 'ativo'" x-cloak class="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-300">Recebendo avisos</span>
                 <span x-show="state === 'desligado'" x-cloak class="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-500/15 dark:text-amber-300">Desligado neste aparelho</span>
                 <span x-show="state === 'bloqueado'" x-cloak class="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-medium text-red-900 dark:bg-red-500/15 dark:text-red-300">Bloqueado no navegador</span>
@@ -32,8 +32,10 @@
 
             <p x-show="state === 'bloqueado'" x-cloak class="text-xs text-slate-500 dark:text-slate-400">Você negou a permissão antes. No Chrome, toque no cadeado ao lado do endereço, depois em Permissões e Notificações. No iPhone, abra Ajustes, Notificações e Cerne.</p>
             <p x-show="state === 'precisa-instalar'" x-cloak class="text-xs text-slate-500 dark:text-slate-400">No iPhone, o aviso só chega com o Cerne na tela inicial: toque em Compartilhar, escolha Adicionar à Tela de Início e abra o Cerne por lá.</p>
-            <p x-show="state === 'sem-suporte'" x-cloak class="text-xs text-slate-500 dark:text-slate-400">Abra o Cerne no Chrome, no Safari ou no Edge para receber avisos no celular.</p>
-            <p x-show="phase === 'enviado'" x-cloak class="text-sm text-emerald-800 dark:text-emerald-300" data-push-teste-enviado>Aviso de teste enviado. Olhe a tela do celular: ele leva alguns segundos para aparecer.</p>
+            <p x-show="state === 'sem-suporte'" x-cloak class="text-xs text-slate-500 dark:text-slate-400">Abra o Cerne no Chrome, no Safari ou no Edge para receber avisos neste aparelho.</p>
+            <p x-show="phase === 'enviado' && ! received && ! waitedLong" x-cloak class="text-sm text-emerald-800 dark:text-emerald-300" data-push-teste-enviado>Aviso de teste enviado. Olhe a tela deste aparelho: ele leva alguns segundos para aparecer.</p>
+            <p x-show="phase === 'enviado' && received" x-cloak class="text-sm text-emerald-800 dark:text-emerald-300" data-push-recebido>O navegador deste aparelho recebeu o aviso. Se ele não apareceu na tela, é o sistema que o está escondendo: confira o Não perturbe, o Foco do Windows e as notificações do navegador nos ajustes do sistema. No Android, segure a notificação e ponha a importância em Alta para ela aparecer na tela e tocar.</p>
+            <p x-show="phase === 'enviado' && ! received && waitedLong" x-cloak class="text-sm text-amber-800 dark:text-amber-300" data-push-sem-recebimento>O navegador ainda não confirmou que recebeu o aviso. Confira se este aparelho está com internet e com o navegador aberto, e envie outro teste.</p>
             <p x-show="message" x-cloak x-text="message" class="text-sm text-red-700 dark:text-red-400"></p>
 
             <p class="text-xs text-slate-400">Aparelhos da conta recebendo: <span data-push-aparelhos>{{ $aparelhos }}</span>.</p>

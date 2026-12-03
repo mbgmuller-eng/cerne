@@ -79,15 +79,33 @@ self.addEventListener('fetch', (evento) => {
 // Notificação push: o payload já vem pronto (title/body) do
 // NotificationChannels\WebPush — ver app/Notifications/*.php.
 self.addEventListener('push', (evento) => {
-    const dados = evento.data ? evento.data.json() : {};
+    let dados = {};
 
-    evento.waitUntil(
-        self.registration.showNotification(dados.title ?? 'Cerne', {
+    try {
+        dados = evento.data ? evento.data.json() : {};
+    } catch {
+        // Payload que não é JSON: ainda assim o aviso aparece, com o texto que veio.
+        dados = { body: evento.data ? evento.data.text() : '' };
+    }
+
+    evento.waitUntil((async () => {
+        // Diz às abas abertas que o NAVEGADOR recebeu o aviso. Separa "não chegou" de "chegou e o sistema não mostrou" (modo Não perturbe, Foco
+        // do Windows, notificações do navegador desligadas no sistema), que a pessoa resolve em lugares diferentes.
+        const abas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        abas.forEach((aba) => aba.postMessage({ tipo: 'push-recebido', teste: dados.data?.teste === true }));
+
+        await self.registration.showNotification(dados.title ?? 'Cerne', {
             body: dados.body,
-            icon: '/icons/icon-192.png',
+            icon: dados.icon ?? '/icons/icon-192.png',
+            badge: dados.badge ?? '/icons/icon-192.png',
+            tag: dados.tag,
+            // Vibra no celular (sem isso o aviso entra mudo na bandeja) e, quando o aviso pede, fica na tela até alguém ver.
+            vibrate: dados.vibrate ?? [200, 100, 200],
+            requireInteraction: dados.requireInteraction === true,
+            renotify: dados.tag ? dados.renotify === true : false,
             data: dados.data ?? {},
-        })
-    );
+        });
+    })());
 });
 
 self.addEventListener('notificationclick', (evento) => {

@@ -272,6 +272,16 @@ const push = {
     },
 };
 
+// O service worker avisa quando o navegador RECEBE um push. Com isso a tela do teste diz se o aviso chegou ao navegador (e o sistema não o mostrou)
+// ou se nem chegou, que são problemas de lugares diferentes.
+if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', (event) => {
+        if (event.data?.tipo === 'push-recebido') {
+            window.dispatchEvent(new CustomEvent('cerne:push-recebido', { detail: event.data }));
+        }
+    });
+}
+
 window.cernePush = push;
 // Nome antigo, usado pelo interruptor de Minha conta.
 window.cerneSubscribeToPush = () => push.enable();
@@ -330,11 +340,22 @@ function deviceScreen() {
         message: '',
         busy: false,
         confirmed: false,
+        received: false, // o navegador deste aparelho confirmou que recebeu o aviso de teste
+        waitedLong: false, // passaram 10 s do teste sem o navegador confirmar
+        testStartedAt: 0,
         refreshServer: false, // só em Minha conta, onde a contagem de aparelhos vem do servidor
 
         async init() {
             await this.refresh();
             window.addEventListener('cerne:push', () => this.refresh());
+            this.listenForReceipt();
+        },
+
+        /** O navegador confirma o recebimento do aviso de teste. Só vale para o teste que a pessoa acabou de pedir (aviso de rotina não é a resposta dele). */
+        listenForReceipt() {
+            window.addEventListener('cerne:push-recebido', () => {
+                if (Date.now() - this.testStartedAt < 60000) { this.received = true; }
+            });
         },
 
         async refresh() {
@@ -366,6 +387,9 @@ function deviceScreen() {
         async test() {
             this.busy = true;
             this.message = '';
+            this.received = false;
+            this.waitedLong = false;
+            this.testStartedAt = Date.now();
 
             try {
                 let result = await window.cernePush.test();
@@ -382,6 +406,7 @@ function deviceScreen() {
                     this.phase = 'inicio';
                 } else if (result.sent > 0) {
                     this.phase = 'enviado';
+                    setTimeout(() => { if (this.phase === 'enviado' && ! this.received) { this.waitedLong = true; } }, 10000);
                 } else if (result.expired > 0) {
                     this.message = 'O serviço de avisos do navegador recusou este aparelho, mesmo com uma inscrição nova. Avise o suporte do Cerne.';
                     this.phase = 'inicio';
@@ -430,6 +455,7 @@ document.addEventListener('alpine:init', () => {
             this.silenced = Boolean(memory.read(offKey())) || kept?.never === true || (kept?.until ?? 0) > Date.now();
             await this.refresh();
             window.addEventListener('cerne:push', () => this.refresh());
+            this.listenForReceipt();
         },
 
         get visible() {

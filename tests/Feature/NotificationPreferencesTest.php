@@ -36,7 +36,7 @@ class NotificationPreferencesTest extends TestCase
         [$perfil, $titular] = $this->criarPerfil();
         $titular->updatePushSubscription('https://fcm.googleapis.com/fcm/send/aparelho-um', 'chave', 'token');
 
-        $html = Livewire::test(MyAccount::class)->assertSee('Push no celular')->assertSee('Enviar um aviso de teste')->html();
+        $html = Livewire::test(MyAccount::class)->assertSee('Avisos neste aparelho (push)')->assertSee('Enviar um aviso de teste')->html();
 
         self::assertStringNotContainsString('wire:model.live="notifyPush"', $html);
         self::assertStringContainsString('Aparelhos da conta recebendo: <span data-push-aparelhos>1</span>', $html);

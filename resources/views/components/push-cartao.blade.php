@@ -48,7 +48,7 @@
             {{-- Ativou: falta conferir --}}
             <div x-show="phase === 'conferir'" class="space-y-3">
                 <h2 class="text-base font-semibold text-slate-900 dark:text-white">Falta só conferir se o aviso chega</h2>
-                <p class="text-sm text-slate-600 dark:text-slate-300">Os avisos estão ativados neste aparelho. Mande um aviso de teste e veja se ele aparece na tela do celular.</p>
+                <p class="text-sm text-slate-600 dark:text-slate-300">Os avisos estão ativados neste aparelho. Mande um aviso de teste e veja se ele aparece na tela deste aparelho.</p>
                 <div class="flex flex-wrap items-center gap-2">
                     <button type="button" class="btn-primary px-3 py-1.5 text-sm" x-on:click="test()" x-bind:disabled="busy">Enviar um aviso de teste</button>
                     <x-acao icone="x" x-on:click="notNow()">Conferir depois</x-acao>
@@ -57,7 +57,9 @@
 
             <div x-show="phase === 'enviado'" class="space-y-3">
                 <h2 class="text-base font-semibold text-slate-900 dark:text-white">Aviso de teste enviado</h2>
-                <p class="text-sm text-slate-600 dark:text-slate-300">Olhe a tela do celular. Ele leva alguns segundos para aparecer.</p>
+                <p x-show="! received && ! waitedLong" class="text-sm text-slate-600 dark:text-slate-300">Olhe a tela deste aparelho. Ele leva alguns segundos para aparecer.</p>
+                <p x-show="received" x-cloak class="text-sm text-emerald-800 dark:text-emerald-300" data-push-recebido>O navegador deste aparelho recebeu o aviso. Se ele não apareceu na tela, é o sistema que o está escondendo: toque em Não chegou para ver onde conferir.</p>
+                <p x-show="! received && waitedLong" x-cloak class="text-sm text-amber-800 dark:text-amber-300" data-push-sem-recebimento>O navegador ainda não confirmou que recebeu o aviso. Confira se este aparelho está com internet e com o navegador aberto, e envie outro teste.</p>
                 <div class="flex flex-wrap items-center gap-2">
                     <x-acao tipo="confirmar" x-on:click="arrived()">Chegou</x-acao>
                     <x-acao tipo="desfazer" icone="x" x-on:click="phase = 'nao-chegou'">Não chegou</x-acao>
@@ -67,9 +69,10 @@
             <div x-show="phase === 'nao-chegou'" class="space-y-3">
                 <h2 class="text-base font-semibold text-slate-900 dark:text-white">O que costuma impedir o aviso de aparecer</h2>
                 <ul class="list-disc space-y-1 pl-5 text-sm text-slate-700 dark:text-slate-200">
-                    <li>O modo Não perturbe ou Foco está ligado.</li>
-                    <li>As notificações do Cerne estão desligadas nos ajustes do celular.</li>
-                    <li>A economia de bateria está barrando o app em segundo plano.</li>
+                    <li>O modo Não perturbe, ou o Foco do Windows, está ligado.</li>
+                    <li>As notificações do navegador estão desligadas nos ajustes do sistema (no Windows: Configurações, Sistema, Notificações; no celular: Ajustes, Notificações).</li>
+                    <li>No Android, o aviso entrou mudo na bandeja: segure a notificação, toque em Configurações e ponha a importância em Alta ou Urgente para ele aparecer na tela e tocar.</li>
+                    <li>A economia de bateria está barrando o navegador em segundo plano.</li>
                 </ul>
                 <div class="flex flex-wrap items-center gap-2">
                     <x-acao icone="enviar" x-on:click="test()">Enviar outro teste</x-acao>

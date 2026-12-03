@@ -201,6 +201,43 @@ class PushNotificationsTest extends TestCase
         $this->assertSame(0, $usuario->pushSubscriptions()->count());
     }
 
+    public function test_o_aviso_de_teste_chama_atencao_e_se_identifica_como_teste(): void
+    {
+        $mensagem = (new \App\Notifications\PushTest)->toWebPush(User::factory()->create(), new \App\Notifications\PushTest);
+        $carga = $mensagem->toArray();
+
+        $this->assertTrue($carga['requireInteraction'], 'fica na tela até alguém ver');
+        $this->assertSame([200, 100, 200], $carga['vibrate']);
+        $this->assertSame('cerne-teste', $carga['tag']);
+        $this->assertTrue($carga['data']['teste'], 'o service worker avisa a página só quando é o teste');
+        $this->assertSame('high', $mensagem->getOptions()['urgency']);
+        $this->assertSame(600, $mensagem->getOptions()['TTL'], 'um teste velho não diz nada a quem olha a tela agora');
+    }
+
+    public function test_o_service_worker_avisa_a_pagina_que_o_navegador_recebeu_o_push(): void
+    {
+        $sw = (string) file_get_contents(public_path('sw.js'));
+
+        $this->assertStringContainsString("tipo: 'push-recebido'", $sw);
+        $this->assertStringContainsString('includeUncontrolled: true', $sw, 'avisa também a aba que ainda não é controlada pelo worker');
+        // Payload que não é JSON ainda vira aviso (antes, o erro de leitura engolia o push em silêncio).
+        $this->assertStringContainsString('evento.data.text()', $sw);
+
+        $js = (string) file_get_contents(resource_path('js/push.js'));
+        $this->assertStringContainsString("'cerne:push-recebido'", $js);
+        $this->assertSame(2, substr_count($js, 'this.listenForReceipt()'), 'o cartão e Minha conta ouvem o recebimento');
+    }
+
+    public function test_os_textos_do_teste_nao_dizem_que_o_aparelho_e_um_celular(): void
+    {
+        foreach (['components/push-cartao', 'livewire/profile/partials/notifications'] as $arquivo) {
+            $html = (string) file_get_contents(resource_path("views/{$arquivo}.blade.php"));
+
+            $this->assertStringNotContainsString('tela do celular', $html, "{$arquivo}: quem ativa no computador não tem celular na mão");
+            $this->assertStringContainsString('data-push-recebido', $html, "{$arquivo}: mostra que o navegador recebeu o aviso");
+            $this->assertStringContainsString('data-push-sem-recebimento', $html, "{$arquivo}: avisa quando o navegador não confirma");
+        }
+    }
     public function test_sair_da_conta_solta_so_o_aparelho_desta_conta(): void
     {
         $quemSai = User::factory()->create();
