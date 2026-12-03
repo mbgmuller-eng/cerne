@@ -411,6 +411,27 @@ class HealthExamsTest extends TestCase
         $this->assertSame(1, HealthExamReading::query()->count());
     }
 
+    public function test_o_envio_do_laudo_so_abre_com_arquivo_e_nao_deixa_erro_velho_na_tela(): void
+    {
+        $botao = fn (string $html): string => preg_match('/<button[^>]*data-enviar-laudo[^>]*>/', $html, $m) === 1 ? $m[0] : '';
+
+        $tela = Livewire::test(HealthExamUpload::class)->set('open', true)
+            ->assertSee('Arquivo do laudo (PDF)')
+            ->assertSee('Toque em Escolher arquivo')
+            ->assertDontSeeHtml('data-laudo-escolhido');
+        $this->assertMatchesRegularExpression('/\sdisabled[\s>]/',$botao($tela->html()), 'sem arquivo escolhido o botão fica fechado');
+
+        // Um erro de antes (enviar sem arquivo) some quando a pessoa escolhe o arquivo.
+        $tela->call('send')->assertHasErrors('arquivo');
+        $tela->set('arquivo', UploadedFile::fake()->create('laudo-sangue.pdf', 10, 'application/pdf'))
+            ->assertHasNoErrors()
+            ->assertSee('Arquivo escolhido: laudo-sangue.pdf');
+        $this->assertDoesNotMatchRegularExpression('/\sdisabled[\s>]/',$botao($tela->html()), 'com o arquivo carregado o botão abre');
+
+        // Cancelar limpa o arquivo e os erros.
+        $tela->call('close')->assertSet('open', false)->assertSet('arquivo', null)->assertHasNoErrors();
+    }
+
     public function test_sem_a_chave_da_api_nada_e_enviado_e_so_pdf_e_aceito(): void
     {
         Livewire::test(HealthExamUpload::class)->set('arquivo', UploadedFile::fake()->create('foto.jpg', 10, 'image/jpeg'))->call('send')->assertHasErrors('arquivo');

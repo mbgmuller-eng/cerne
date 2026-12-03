@@ -22,19 +22,31 @@
                     </div>
                 @endif
                 <div>
-                    <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">PDF do laudo</label>
-                    <input type="file" wire:model="arquivo" accept=".pdf" class="mt-1.5 w-full text-sm">
+                    <label for="arquivo-laudo" class="block text-xs font-medium text-slate-500 dark:text-slate-400">Arquivo do laudo (PDF)</label>
+                    <input
+                        id="arquivo-laudo"
+                        type="file"
+                        wire:model="arquivo"
+                        accept="application/pdf,.pdf"
+                        data-campo-laudo
+                        class="mt-1.5 block w-full cursor-pointer rounded-lg border border-slate-200 bg-white text-sm text-slate-600 file:mr-3 file:cursor-pointer file:rounded-l-lg file:border-0 file:bg-slate-100 file:px-4 file:py-2 file:text-sm file:font-medium file:text-slate-700 hover:file:bg-slate-200 dark:file:bg-slate-700 dark:file:text-slate-200 dark:hover:file:bg-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
+                    >
+                    <p class="mt-1 text-xs text-slate-400">Toque em Escolher arquivo e selecione o PDF do laudo. Depois toque em Enviar para leitura.</p>
+                    <p wire:loading wire:target="arquivo" class="mt-1 text-xs text-slate-400">Carregando o arquivo...</p>
+                    @if ($arquivo)
+                        <p wire:loading.remove wire:target="arquivo" class="mt-1.5 text-sm font-medium text-emerald-800 dark:text-emerald-300" data-laudo-escolhido>Arquivo escolhido: {{ $arquivo->getClientOriginalName() }}</p>
+                    @endif
                     <p class="mt-1 text-xs text-slate-400">Leituras que ainda cabem hoje neste perfil: {{ $restantes }}.</p>
-                    <p wire:loading wire:target="arquivo" class="mt-1 text-xs text-slate-400">Enviando o arquivo...</p>
                 </div>
                 <x-form-consequence :lines="$consequencia" />
             @endif
             <x-form-errors />
             <div class="flex flex-wrap items-center gap-3">
                 @if ($disponivel)
-                    <button type="submit" class="btn-primary px-3 py-1.5 text-sm" wire:loading.attr="disabled" wire:target="arquivo, send">Enviar para leitura</button>
+                    {{-- Sem arquivo escolhido não há o que enviar: o botão só abre depois que o PDF chegou ao servidor. --}}
+                    <button type="submit" class="btn-primary px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-50" wire:loading.attr="disabled" wire:target="arquivo, send" @disabled(! $arquivo) data-enviar-laudo>Enviar para leitura</button>
                 @endif
-                <x-acao icone="x" wire:click="$set('open', false)">Cancelar</x-acao>
+                <x-acao icone="x" wire:click="close">Cancelar</x-acao>
             </div>
         </form>
     @endif

@@ -66,6 +66,19 @@ class HealthExamUpload extends Component
         $this->dispatch('exam-upload-opened');
     }
 
+    /** Escolher (ou trocar) o arquivo começa de novo: um erro de antes não pode ficar na tela. */
+    public function updatedArquivo(): void
+    {
+        $this->resetErrorBag();
+    }
+
+    public function close(): void
+    {
+        $this->open = false;
+        $this->arquivo = null;
+        $this->resetErrorBag();
+    }
+
     public function send(HealthExamReadingService $leitor): void
     {
         $this->validate(
