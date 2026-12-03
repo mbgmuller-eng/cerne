@@ -179,6 +179,18 @@
                                         <span class="rounded-full bg-emerald-100 px-2 py-0.5 font-medium text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-300">Arquivo em Documentos</span>
                                     @endif
                                 </div>
+                                @if ($podeEscrever)
+                                    <x-acoes class="mt-2">
+                                        <x-acao data-write data-editar-laudo :href="route('health.exams.report.edit', $r->id)" wire:navigate>Editar</x-acao>
+                                        @if ($r->document)
+                                            <x-acao icone="abrir" :href="route('documents.vault.file', $r->document->id)" target="_blank" rel="noopener">Abrir o arquivo</x-acao>
+                                        @endif
+                                    </x-acoes>
+                                @elseif ($r->document)
+                                    <x-acoes class="mt-2">
+                                        <x-acao icone="abrir" :href="route('documents.vault.file', $r->document->id)" target="_blank" rel="noopener">Abrir o arquivo</x-acao>
+                                    </x-acoes>
+                                @endif
                             </div>
                         @endforeach
                     </div>

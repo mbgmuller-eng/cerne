@@ -392,6 +392,112 @@ class HealthExamHistoryTest extends TestCase
         }
     }
 
+    // --- Corrigir um laudo já guardado ------------------------------------------------------------------
+
+    public function test_corrige_valor_e_referencia_de_um_laudo_guardado_e_a_comparacao_le_o_novo_sem_mexer_no_arquivo(): void
+    {
+        $this->lida('2022-04-09', 'sangue.pdf', 'S');
+        Livewire::test(HealthExamResultForm::class, ['leitura' => HealthExamReading::query()->sole()->id])->call('save')->assertHasNoErrors();
+        $laudo = HealthExamReport::query()->with('values')->sole();
+        $arquivo = $laudo->document_id;
+        $this->assertNotNull($arquivo);
+        $this->assertSame('142', $laudo->values->first()->value);
+
+        Livewire::test(HealthExamResultForm::class, ['laudo' => $laudo->id])
+            ->assertSee('Editar resultado')->assertSet('values.0.value', '142')->assertSet('values.0.reference', 'menor que 130')
+            ->assertSeeHtml('data-abrir-arquivo-do-laudo')->assertSee('O arquivo nos Documentos continua como está.')
+            ->set('values.0.value', '124')->set('values.0.reference', 'menor que 100')->set('lab', 'Outro Laboratório')
+            ->call('save')->assertHasNoErrors()->assertRedirect(route('health.exams.history', ['pessoa' => $this->membroAna->id]));
+
+        $depois = HealthExamReport::query()->with('values')->sole();
+        $this->assertSame($laudo->id, $depois->id);
+        $this->assertSame($arquivo, $depois->document_id);
+        $this->assertSame('Outro Laboratório', $depois->lab);
+        $this->assertCount(1, $depois->values);
+        $this->assertSame('124', $depois->values->first()->value);
+        $this->assertSame('menor que 100', $depois->values->first()->reference);
+        $this->assertSame(1, Document::query()->count());
+
+        $comparacao = app(HealthExamResultService::class)->comparison($this->membroAna->id);
+        $this->assertSame('124', collect($comparacao['groups'])->flatten(1)->first()['cells']['2022-04-09']['value']);
+    }
+
+    public function test_o_historico_e_a_tela_de_comparacao_levam_a_edicao(): void
+    {
+        $this->lida('2022-04-09', 'sangue.pdf', 'S');
+        Livewire::test(HealthExamResultForm::class, ['leitura' => HealthExamReading::query()->sole()->id])->call('save');
+        $laudo = HealthExamReport::query()->sole();
+
+        Livewire::test(HealthExamHistory::class)->assertSeeHtml('data-editar-laudo')->assertSeeHtml(route('health.exams.report.edit', $laudo->id));
+        $this->get(route('health.exams.results'))->assertOk()->assertSee('Viu um valor errado?');
+        $this->get(route('health.exams.report.edit', $laudo->id))->assertOk()->assertSee('Salvar alterações');
+    }
+
+    public function test_corrigir_pode_trocar_o_tipo_e_a_tela_avisa_o_que_sai(): void
+    {
+        $laudo = app(HealthExamResultService::class)->save($this->membroAna, null, ['kind' => 'values', 'performed_on' => '2023-02-01', 'values' => [
+            ['name' => 'Glicemia', 'value' => '99', 'unit' => 'mg/dL', 'reference' => '70 a 99'],
+        ]], [], null);
+
+        Livewire::test(HealthExamResultForm::class, ['laudo' => $laudo->id])
+            ->set('kind', 'report')->assertSee('Os resultados com valores deste laudo são substituídos pela conclusão.')
+            ->call('save')->assertHasErrors(['examName', 'conclusion'])
+            ->set('examName', 'Ultrassom de abdômen')->set('conclusion', 'Sem alterações.')
+            ->call('save')->assertHasNoErrors();
+
+        $depois = $laudo->fresh()->load('values');
+        $this->assertSame('report', $depois->kind);
+        $this->assertSame('Ultrassom de abdômen', $depois->exam_name);
+        $this->assertSame('Sem alterações.', $depois->conclusion);
+        $this->assertCount(0, $depois->values);
+    }
+
+    public function test_corrigir_nao_aceita_laudo_sem_resultado_nem_data_futura(): void
+    {
+        $laudo = app(HealthExamResultService::class)->save($this->membroAna, null, ['kind' => 'values', 'performed_on' => '2023-02-01', 'values' => [
+            ['name' => 'Glicemia', 'value' => '99', 'unit' => 'mg/dL', 'reference' => '70 a 99'],
+        ]], [], null);
+
+        Livewire::test(HealthExamResultForm::class, ['laudo' => $laudo->id])
+            ->set('values.0.value', '')->call('save')->assertHasErrors('form');
+        Livewire::test(HealthExamResultForm::class, ['laudo' => $laudo->id])
+            ->set('performedOn', '2027-01-01')->call('save')->assertHasErrors('performedOn');
+
+        $this->assertSame('99', $laudo->fresh()->values()->first()->value);
+    }
+
+    public function test_excluir_pela_edicao_tira_o_laudo_da_comparacao_e_deixa_o_arquivo(): void
+    {
+        $this->lida('2022-04-09', 'sangue.pdf', 'S');
+        Livewire::test(HealthExamResultForm::class, ['leitura' => HealthExamReading::query()->sole()->id])->call('save');
+        $laudo = HealthExamReport::query()->sole();
+
+        Livewire::test(HealthExamResultForm::class, ['laudo' => $laudo->id])->assertSeeHtml('data-excluir-laudo')
+            ->call('deleteReport')->assertRedirect(route('health.exams.history', ['pessoa' => $this->membroAna->id]));
+
+        $this->assertSame(0, HealthExamReport::query()->count());
+        $this->assertSame(1, Document::query()->count());
+        $this->assertSame([], app(HealthExamResultService::class)->comparison($this->membroAna->id)['columns']);
+    }
+
+    public function test_laudo_de_outro_perfil_nao_abre_para_edicao(): void
+    {
+        $laudo = app(HealthExamResultService::class)->save($this->membroAna, null, ['kind' => 'values', 'performed_on' => '2023-02-01', 'values' => [
+            ['name' => 'Glicemia', 'value' => '99', 'unit' => 'mg/dL', 'reference' => '70 a 99'],
+        ]], [], null);
+
+        $outra = User::factory()->create();
+        $perfilDela = FinancialProfile::factory()->create(['owner_user_id' => $outra->id]);
+        $membroDela = ProfileMember::factory()->create(['profile_id' => $perfilDela->id, 'user_id' => $outra->id, 'role' => MemberRole::Primary]);
+        $this->actingAs($outra);
+        app(ProfileContext::class)->set($perfilDela, $membroDela);
+
+        $this->get(route('health.exams.report.edit', $laudo->id))->assertNotFound();
+
+        $this->entrarComoAna();
+        $this->assertSame('99', $laudo->fresh()->values()->first()->value);
+    }
+
     // ---------------------------------------------------------------------------------------------------
 
     private function entrarComoAna(): void

@@ -44,9 +44,12 @@
                             @if ($r->highlight)
                                 <p class="mt-2 text-sm font-semibold text-slate-900 dark:text-white">{{ $r->highlight }}</p>
                             @endif
-                            @if ($r->document)
-                                <x-acao icone="abrir" class="mt-2" :href="route('documents.vault.file', $r->document->id)" target="_blank" rel="noopener">Abrir o PDF</x-acao>
-                            @endif
+                            <x-acoes class="mt-2">
+                                @if ($r->document)
+                                    <x-acao icone="abrir" :href="route('documents.vault.file', $r->document->id)" target="_blank" rel="noopener">Abrir o PDF</x-acao>
+                                @endif
+                                <x-acao data-write data-editar-laudo :href="route('health.exams.report.edit', $r->id)" wire:navigate>Editar</x-acao>
+                            </x-acoes>
                         </article>
                     @endforeach
                 </div>
@@ -102,6 +105,7 @@
                     </table>
                 </div>
                 <p class="mt-2 text-xs text-slate-400">Toque no nome para ver o gráfico. “Acima” e “abaixo” comparam cada valor com a referência do laudo daquela data.</p>
+                <p class="mt-1 text-xs text-slate-400" data-corrigir-laudo>Viu um valor errado? Abra o laudo em <a href="{{ route('health.exams.history', ['pessoa' => $memberId]) }}" wire:navigate class="underline">Laudos antigos, no histórico</a> e toque em Editar.</p>
             </section>
 
             @if ($escolhida && $evolucao)

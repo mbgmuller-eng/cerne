@@ -38,6 +38,14 @@ class HealthExamResultForm extends Component
     #[Locked]
     public ?string $pedidoId = null;
 
+    /** Corrigir um laudo que já foi guardado (e não conferir uma leitura nem digitar um novo). */
+    #[Locked]
+    public ?string $reportId = null;
+
+    /** O tipo que o laudo tinha ao abrir: trocar de tipo troca o que ele guarda, e a tela avisa. */
+    #[Locked]
+    public string $originalKind = '';
+
     /** O compromisso sem pedido que este resultado resolve (digitação aberta pela Agenda). */
     #[Locked]
     public ?string $appointmentId = null;
@@ -82,12 +90,40 @@ class HealthExamResultForm extends Component
     /** @var list<string> */
     public array $itemIds = [];
 
-    public function mount(?string $leitura = null): void
+    public function mount(?string $leitura = null, ?string $laudo = null): void
     {
         $this->redirectOrAbortWithoutProfile();
         $this->abortUnlessHealthParticipant();
         // Quem assina um laudo (um radiologista, por exemplo) raramente é o médico da pessoa: só guarda se ela marcar.
         $this->resetProfessional(null, false);
+
+        if ($laudo !== null) {
+            // O id vem do endereço: o escopo do model só entrega o laudo de quem a pessoa enxerga (senão 404).
+            $guardado = HealthExamReport::query()->with('values')->findOrFail($laudo);
+            abort_unless($this->canWriteFor($guardado->member_id), 403);
+
+            $this->reportId = $guardado->id;
+            $this->memberId = $guardado->member_id;
+            $this->pedidoId = $guardado->request_id !== null ? HealthExamRequest::query()->whereKey($guardado->request_id)->value('id') : null;
+            $this->originalKind = $guardado->kind;
+            $this->kind = $guardado->kind;
+            $this->performedOn = $guardado->performed_on->toDateString();
+            $this->lab = (string) $guardado->lab;
+            $this->doctor = (string) $guardado->doctor;
+            $this->examName = (string) $guardado->exam_name;
+            $this->conclusion = (string) $guardado->conclusion;
+            $this->highlight = (string) $guardado->highlight;
+            $this->values = $guardado->values->map(fn ($v) => [
+                'name' => (string) $v->name, 'value' => (string) $v->value, 'unit' => (string) $v->unit, 'reference' => (string) $v->reference, 'doubt' => '', 'on' => true,
+            ])->all();
+            $this->loaded = true;
+
+            if ($this->values === []) {
+                $this->values = [$this->blankRow()];
+            }
+
+            return;
+        }
 
         $pedidos = request()->query('exames');
         $this->askedItemIds = is_string($pedidos) && $pedidos !== '' ? array_values(array_filter(explode(',', $pedidos))) : [];
@@ -171,7 +207,12 @@ class HealthExamResultForm extends Component
         $itens = array_values($this->itemIds);
 
         try {
-            if ($this->readingId !== null) {
+            if ($this->reportId !== null) {
+                $guardado = HealthExamReport::query()->findOrFail($this->reportId);
+                abort_unless($this->canWriteFor($guardado->member_id), 403);
+                $dados['professional_id'] = $this->resolveProfessional($guardado->member_id, $this->doctor);
+                $resultados->update($guardado, $dados, $this->author());
+            } elseif ($this->readingId !== null) {
                 $leitura = HealthExamReading::query()->findOrFail($this->readingId);
                 $dados['professional_id'] = $this->resolveProfessional($leitura->member_id, $this->doctor);
                 $leitor->confirm($leitura, $dados, $itens, $this->author(), $this->folderId !== '' ? $this->folderId : null);
@@ -196,7 +237,30 @@ class HealthExamResultForm extends Component
             return;
         }
 
-        $this->finish('Resultado salvo.', $this->pedidoId !== null ? route('health.exams.show', $this->pedidoId) : route('health.exams.results'));
+        $this->finish(
+            $this->reportId !== null ? 'Resultado atualizado.' : 'Resultado salvo.',
+            $this->reportId !== null ? $this->afterReportRoute() : ($this->pedidoId !== null ? route('health.exams.show', $this->pedidoId) : route('health.exams.results')),
+        );
+    }
+
+    /** Excluir o laudo guardado: os valores saem junto, os exames do pedido voltam a esperar e o arquivo continua nos Documentos. */
+    public function deleteReport(HealthExamResultService $resultados): void
+    {
+        abort_if($this->reportId === null, 404);
+
+        $guardado = HealthExamReport::query()->findOrFail($this->reportId);
+        abort_unless($this->canWriteFor($guardado->member_id), 403);
+        $resultados->delete($guardado);
+
+        $this->finish('Resultado excluído. O arquivo continua nos Documentos.', $this->afterReportRoute());
+    }
+
+    /** De volta ao pedido, se o laudo veio de um; os laudos antigos não têm pedido e voltam ao histórico da pessoa. */
+    private function afterReportRoute(): string
+    {
+        return $this->pedidoId !== null
+            ? route('health.exams.show', $this->pedidoId)
+            : route('health.exams.history', ['pessoa' => $this->memberId]);
     }
 
     /**
@@ -255,6 +319,7 @@ class HealthExamResultForm extends Component
         // Pastas dos Documentos (só quem enxerga pastas: o cuidador não, a estrutura é do dono). Só faz sentido com arquivo para guardar.
         $arvore = $leitura !== null && $leitura->isOpen() ? app(DocumentFolderService::class)->flatTree() : collect();
 
+        $guardado = $this->reportId !== null ? HealthExamReport::query()->with('document')->findOrFail($this->reportId) : null;
         $marcados = count(array_filter($this->values, fn (array $v) => (bool) $v['on'] && trim((string) $v['name']) !== '' && trim((string) $v['value']) !== ''));
 
         return view('livewire.health.exams.health-exam-result-form', [
@@ -264,7 +329,8 @@ class HealthExamResultForm extends Component
             'esperando' => $leitura !== null && $leitura->isOpen() && in_array($leitura->status, [ProcessingStatus::Pending, ProcessingStatus::Processing], true),
             'encerrada' => $leitura !== null && ! $leitura->isOpen(),
             'podeEscrever' => $this->canWriteFor($this->memberId),
-            'pessoas' => $pedido === null && $leitura === null ? $this->people() : collect(),
+            'guardado' => $guardado,
+            'pessoas' => $pedido === null && $leitura === null && $guardado === null ? $this->people() : collect(),
             'nomeDaPessoa' => $this->people()->firstWhere('id', $this->memberId)?->name,
             'itensAbertos' => $pedido?->items->whereNull('report_id')->values() ?? collect(),
             'proxima' => $this->inQueue && $leitura !== null ? $leitor->nextToReview($leitura->id) : null,
@@ -273,7 +339,9 @@ class HealthExamResultForm extends Component
                 ? $leitor->similarReport($this->memberId, $this->performedOn, $this->kind, $this->examName, $this->values)
                 : null,
             'arvoreDePastas' => $arvore,
-            'consequencia' => FormConsequence::examResult($this->kind, $marcados, count($this->itemIds), $leitura !== null, $pedido !== null, $arvore->firstWhere('pasta.id', $this->folderId)['caminho'] ?? null),
+            'consequencia' => $guardado !== null
+                ? FormConsequence::examResultEdit($this->kind, $marcados, $this->originalKind !== '' && $this->originalKind !== $this->kind, $guardado->document !== null, $pedido !== null)
+                : FormConsequence::examResult($this->kind, $marcados, count($this->itemIds), $leitura !== null, $pedido !== null, $arvore->firstWhere('pasta.id', $this->folderId)['caminho'] ?? null),
         ]);
     }
 

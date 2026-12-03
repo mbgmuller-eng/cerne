@@ -304,7 +304,8 @@ Route::middleware(['auth', 'verified', 'termos', 'dois-passos', 'cuidado'])->gro
         Route::get('/saude/exames/resultados', \App\Livewire\Health\Exams\HealthExamResults::class)->name('health.exams.results');
         Route::get('/saude/exames/laudos-antigos', \App\Livewire\Health\Exams\HealthExamHistory::class)->name('health.exams.history');
         Route::get('/saude/exames/resultado', \App\Livewire\Health\Exams\HealthExamResultForm::class)->name('health.exams.manual');
-        Route::get('/saude/exames/laudos/{leitura}', \App\Livewire\Health\Exams\HealthExamResultForm::class)->name('health.exams.reading');
+        Route::get('/saude/exames/resultado/{laudo}/editar', \App\Livewire\Health\Exams\HealthExamResultForm::class)->name('health.exams.report.edit');
+        Route::get('/saude/exames/laudos/{leitura}',\App\Livewire\Health\Exams\HealthExamResultForm::class)->name('health.exams.reading');
         Route::get('/saude/exames/{pedido}', \App\Livewire\Health\Exams\HealthExamShow::class)->name('health.exams.show');
         // Evento para a agenda da pessoa (.ics); mesma restrição das telas de onde sai.
         Route::get('/saude/agenda/{appointment}/evento.ics', [HealthCalendarController::class, 'appointment'])->name('health.appointments.ics');

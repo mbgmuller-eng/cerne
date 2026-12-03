@@ -201,6 +201,7 @@
                             @if ($laudo->document)
                                 <x-acao icone="abrir" :href="route('documents.vault.file', $laudo->document->id)" target="_blank" rel="noopener">Abrir o PDF</x-acao>
                             @endif
+                            <x-acao data-write data-editar-laudo :href="route('health.exams.report.edit', $laudo->id)" wire:navigate>Editar resultado</x-acao>
                             <x-acao tipo="remover" data-write wire:click="deleteReport('{{ $laudo->id }}')" wire:confirm="Excluir este resultado? O PDF continua nos Documentos.">Excluir resultado</x-acao>
                         </x-acoes>
                         @if ($podeEscrever)

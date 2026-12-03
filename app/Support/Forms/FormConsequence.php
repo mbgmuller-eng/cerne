@@ -504,6 +504,38 @@ final class FormConsequence
         return $linhas;
     }
 
+    /**
+     * Corrigir um laudo que já está guardado: só o que é verdade na edição (o arquivo e o pedido não mudam, a comparação passa a ler o novo).
+     *
+     * @return list<string>
+     */
+    public static function examResultEdit(string $tipo, int $valores, bool $trocouDeTipo, bool $comArquivo, bool $comPedido): array
+    {
+        $linhas = [];
+
+        if ($tipo === 'report') {
+            $linhas[] = 'A conclusão corrigida passa a valer na comparação dos laudos deste exame.';
+        } elseif ($valores > 0) {
+            $linhas[] = ($valores === 1 ? '1 resultado fica' : "{$valores} resultados ficam").' no lugar dos anteriores, na data da coleta, e a comparação já mostra a correção.';
+        }
+
+        if ($trocouDeTipo) {
+            $linhas[] = $tipo === 'report'
+                ? 'Os resultados com valores deste laudo são substituídos pela conclusão.'
+                : 'A conclusão deste laudo é substituída pelos resultados com valores.';
+        }
+
+        if ($comArquivo) {
+            $linhas[] = 'O arquivo nos Documentos continua como está.';
+        }
+
+        if ($comPedido) {
+            $linhas[] = 'Os exames do pedido seguem ligados a este resultado.';
+        }
+
+        return $linhas;
+    }
+
     /** @return list<string> */
     public static function healthSession(bool $presente): array
     {

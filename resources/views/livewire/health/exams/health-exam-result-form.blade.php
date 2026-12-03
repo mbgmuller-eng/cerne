@@ -1,10 +1,13 @@
 <div class="space-y-6">
     <div>
-        <a href="{{ $inQueue ? route('health.exams.history') : ($pedido ? route('health.exams.show', $pedido->id) : route('health.exams.index')) }}" wire:navigate class="text-xs text-slate-500 hover:underline dark:text-slate-400">← {{ $inQueue ? 'Laudos antigos' : ($pedido?->title ?? 'Exames') }}</a>
-        <h1 class="mt-1 font-display text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">{{ $leitura ? 'Confira antes de salvar' : 'Digitar resultado' }}</h1>
+        <a href="{{ $inQueue ? route('health.exams.history') : ($pedido ? route('health.exams.show', $pedido->id) : ($guardado ? route('health.exams.history', ['pessoa' => $memberId]) : route('health.exams.index'))) }}" wire:navigate class="text-xs text-slate-500 hover:underline dark:text-slate-400">← {{ $inQueue ? 'Laudos antigos' : ($pedido?->title ?? ($guardado ? 'Laudos antigos' : 'Exames')) }}</a>
+        <h1 class="mt-1 font-display text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">{{ $guardado ? 'Editar resultado' : ($leitura ? 'Confira antes de salvar' : 'Digitar resultado') }}</h1>
         <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {{ $nomeDaPessoa }}@if ($leitura && ! $encerrada) · {{ $leitura->original_filename }}@endif
         </p>
+        @if ($guardado && $guardado->document)
+            <x-acao icone="abrir" class="mt-2" :href="route('documents.vault.file', $guardado->document->id)" target="_blank" rel="noopener" data-abrir-arquivo-do-laudo>Abrir o arquivo para conferir</x-acao>
+        @endif
         @if ($inQueue && $leitura && ! $encerrada && ! $esperando)
             <p class="mt-1 text-xs font-medium text-saude-800 dark:text-saude-200" data-faltam>{{ $faltam === 0 ? 'Este é o último laudo pronto da fila.' : ($faltam === 1 ? 'Falta 1 laudo para conferir depois deste.' : 'Faltam '.$faltam.' laudos para conferir depois deste.') }}</p>
         @endif
@@ -132,7 +135,7 @@
                 </section>
             @endif
 
-            @if ($itensAbertos->isNotEmpty())
+            @if (! $guardado && $itensAbertos->isNotEmpty())
                 <section class="card space-y-2 p-5" data-itens-do-pedido>
                     <p class="eyebrow">Exames do pedido que este resultado resolve</p>
                     @foreach ($itensAbertos as $item)
@@ -162,7 +165,11 @@
             @error('form') <p class="text-sm text-red-700 dark:text-red-400" data-form-error>{{ $message }}</p> @enderror
             <x-form-errors />
             <div class="flex flex-wrap items-center gap-3">
-                <button type="submit" class="btn-primary px-4 py-2 text-sm" data-salvar-resultado>{{ $inQueue && $proxima ? 'Salvar e conferir o próximo' : 'Salvar resultado' }}</button>
+                <button type="submit" class="btn-primary px-4 py-2 text-sm" data-salvar-resultado>{{ $guardado ? 'Salvar alterações' : ($inQueue && $proxima ? 'Salvar e conferir o próximo' : 'Salvar resultado') }}</button>
+                @if ($guardado)
+                    <a href="{{ $pedido ? route('health.exams.show', $pedido->id) : route('health.exams.history', ['pessoa' => $memberId]) }}" wire:navigate class="btn-ghost px-3 py-2 text-sm">Cancelar</a>
+                    <button type="button" wire:click="deleteReport" wire:confirm="Excluir este resultado? Ele sai da comparação e do histórico. O arquivo continua nos Documentos." class="btn-ghost px-3 py-2 text-sm" data-excluir-laudo>Excluir resultado</button>
+                @endif
                 @if ($inQueue && $leitura)
                     <a href="{{ $proxima ? route('health.exams.reading', ['leitura' => $proxima->id, 'fila' => 1]) : route('health.exams.history') }}" wire:navigate class="btn-ghost px-3 py-2 text-sm" data-deixar-para-depois>Deixar para depois</a>
                 @endif

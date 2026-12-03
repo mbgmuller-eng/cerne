@@ -33,26 +33,10 @@ class HealthExamResultService
      */
     public function save(ProfileMember $membro, ?HealthExamRequest $pedido, array $dados, array $itemIds, ?ProfileMember $autor): HealthExamReport
     {
-        $tipo = $dados['kind'] === HealthExamReport::KIND_TEXT ? HealthExamReport::KIND_TEXT : HealthExamReport::KIND_VALUES;
-        $valores = $tipo === HealthExamReport::KIND_VALUES ? $this->cleanValues($dados['values'] ?? []) : [];
-        $exame = $this->blankToNull($dados['exam_name'] ?? null);
-
-        if ($tipo === HealthExamReport::KIND_VALUES && $valores === []) {
-            throw new InvalidArgumentException('Informe pelo menos um resultado, com nome e valor.');
-        }
-
-        if ($tipo === HealthExamReport::KIND_TEXT && ($exame === null || $this->blankToNull($dados['conclusion'] ?? null) === null)) {
-            throw new InvalidArgumentException('Informe o exame e a conclusão do laudo.');
-        }
+        [$tipo, $valores, $exame, $data] = $this->normalize($dados);
 
         if ($pedido !== null && $pedido->member_id !== $membro->id) {
             throw new InvalidArgumentException('Este pedido é de outra pessoa.');
-        }
-
-        $data = CarbonImmutable::parse($dados['performed_on'])->startOfDay();
-
-        if ($data->isFuture()) {
-            throw new InvalidArgumentException('A data do exame não pode ser no futuro.');
         }
 
         return DB::transaction(function () use ($membro, $pedido, $dados, $tipo, $valores, $exame, $data, $itemIds, $autor): HealthExamReport {
@@ -89,6 +73,70 @@ class HealthExamResultService
 
             return $laudo;
         });
+    }
+
+    /**
+     * Corrige um laudo já guardado (o histórico de laudos antigos não tem pedido, então não havia outro caminho). A mesma conferência do
+     * `save`; a pessoa, o pedido, os exames que ele resolveu e o arquivo nos Documentos continuam como estavam. Os valores são refeitos
+     * por inteiro, na ordem da tela, e a comparação lê o que ficou.
+     *
+     * @param  array{kind: string, performed_on: string, lab?: ?string, doctor?: ?string, exam_name?: ?string, conclusion?: ?string, highlight?: ?string, professional_id?: ?string, values?: list<array{name?: string, value?: string, unit?: ?string, reference?: ?string}>}  $dados
+     */
+    public function update(HealthExamReport $laudo, array $dados, ?ProfileMember $autor): HealthExamReport
+    {
+        [$tipo, $valores, $exame, $data] = $this->normalize($dados);
+
+        return DB::transaction(function () use ($laudo, $dados, $tipo, $valores, $exame, $data, $autor): HealthExamReport {
+            $laudo->update([
+                'kind' => $tipo,
+                'performed_on' => $data,
+                'lab' => $this->blankToNull($dados['lab'] ?? null),
+                'doctor' => $this->blankToNull($dados['doctor'] ?? null),
+                'professional_id' => $dados['professional_id'] ?? null,
+                'exam_name' => $tipo === HealthExamReport::KIND_TEXT ? $exame : null,
+                'conclusion' => $tipo === HealthExamReport::KIND_TEXT ? $this->blankToNull($dados['conclusion'] ?? null) : null,
+                'highlight' => $tipo === HealthExamReport::KIND_TEXT ? $this->blankToNull($dados['highlight'] ?? null) : null,
+            ]);
+
+            // Um a um, para valer a trava de escrita do model (o editor só apaga o que ele mesmo registrou).
+            $laudo->values()->get()->each->delete();
+
+            foreach ($valores as $posicao => $valor) {
+                HealthExamValue::create($valor + [
+                    'member_id' => $laudo->member_id, 'report_id' => $laudo->id, 'position' => $posicao, 'created_by_member_id' => $autor?->id,
+                ]);
+            }
+
+            return $laudo->refresh();
+        });
+    }
+
+    /**
+     * A conferência comum a gravar e a corrigir: o que o laudo exige conforme o tipo e uma data que já aconteceu.
+     *
+     * @return array{0: string, 1: list<array{name: string, value: string, unit: ?string, reference: ?string}>, 2: ?string, 3: CarbonImmutable}
+     */
+    private function normalize(array $dados): array
+    {
+        $tipo = ($dados['kind'] ?? null) === HealthExamReport::KIND_TEXT ? HealthExamReport::KIND_TEXT : HealthExamReport::KIND_VALUES;
+        $valores = $tipo === HealthExamReport::KIND_VALUES ? $this->cleanValues($dados['values'] ?? []) : [];
+        $exame = $this->blankToNull($dados['exam_name'] ?? null);
+
+        if ($tipo === HealthExamReport::KIND_VALUES && $valores === []) {
+            throw new InvalidArgumentException('Informe pelo menos um resultado, com nome e valor.');
+        }
+
+        if ($tipo === HealthExamReport::KIND_TEXT && ($exame === null || $this->blankToNull($dados['conclusion'] ?? null) === null)) {
+            throw new InvalidArgumentException('Informe o exame e a conclusão do laudo.');
+        }
+
+        $data = CarbonImmutable::parse($dados['performed_on'])->startOfDay();
+
+        if ($data->isFuture()) {
+            throw new InvalidArgumentException('A data do exame não pode ser no futuro.');
+        }
+
+        return [$tipo, $valores, $exame, $data];
     }
 
     /** Os valores saem junto e os exames voltam a esperar resultado. O PDF continua nos Documentos. */
