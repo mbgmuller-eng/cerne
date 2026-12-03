@@ -19,6 +19,7 @@ use App\Models\HealthExamReport;
 use App\Models\ProfileMember;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Services\DocumentFolderService;
 use App\Services\HealthExamReadingService;
 use App\Services\HealthExamResultService;
 use App\Support\ProfileContext;
@@ -294,6 +295,87 @@ class HealthExamHistoryTest extends TestCase
         Livewire::test(HealthExamHistory::class)->assertSee('A leitura automática não está disponível')->assertDontSeeHtml('data-campo-laudos');
     }
 
+    // --- Pasta nos Documentos ---------------------------------------------------------------------------
+
+    public function test_a_conferencia_so_oferece_pasta_quando_ha_pastas_nos_documentos(): void
+    {
+        $leitura = $this->lida('2021-03-18', 'a.pdf', 'A');
+
+        Livewire::test(HealthExamResultForm::class, ['leitura' => $leitura->id])->assertDontSeeHtml('data-pasta-do-laudo');
+
+        app(DocumentFolderService::class)->create('Exames', null);
+
+        Livewire::test(HealthExamResultForm::class, ['leitura' => $leitura->id])
+            ->assertSeeHtml('data-pasta-do-laudo')->assertSee('Pasta nos Documentos (opcional)')->assertSee('Sem pasta (raiz)')->assertSee('Exames');
+    }
+
+    public function test_salvar_leva_o_arquivo_para_a_pasta_escolhida_inclusive_a_de_dentro_de_outra(): void
+    {
+        $exames = app(DocumentFolderService::class)->create('Exames', null);
+        $sangue = app(DocumentFolderService::class)->create('Sangue', $exames);
+        $leitura = $this->lida('2021-03-18', 'a.pdf', 'A');
+
+        Livewire::test(HealthExamResultForm::class, ['leitura' => $leitura->id])
+            ->set('folderId', $sangue->id)
+            ->assertSee('na pasta Exames › Sangue')
+            ->call('save')->assertHasNoErrors();
+
+        $this->assertSame($sangue->id, Document::query()->sole()->folder_id);
+    }
+
+    public function test_sem_escolher_pasta_o_arquivo_vai_para_a_raiz_como_sempre(): void
+    {
+        app(DocumentFolderService::class)->create('Exames', null);
+        $leitura = $this->lida('2021-03-18', 'a.pdf', 'A');
+
+        Livewire::test(HealthExamResultForm::class, ['leitura' => $leitura->id])->assertDontSee('na pasta')->call('save')->assertHasNoErrors();
+
+        $this->assertNull(Document::query()->sole()->folder_id);
+    }
+
+    public function test_guardar_so_o_arquivo_tambem_respeita_a_pasta(): void
+    {
+        $pasta = app(DocumentFolderService::class)->create('Exames', null);
+        $leitura = $this->lida('2021-03-18', 'a.pdf', 'A', 'Hemograma completo');
+
+        Livewire::test(HealthExamResultForm::class, ['leitura' => $leitura->id])->set('folderId', $pasta->id)->call('keepFile')->assertHasNoErrors();
+
+        $this->assertSame($pasta->id, Document::query()->sole()->folder_id);
+        $this->assertSame(0, HealthExamReport::query()->count());
+    }
+
+    public function test_pasta_de_outro_perfil_ou_inventada_e_recusada_e_nada_e_salvo(): void
+    {
+        $outro = FinancialProfile::factory()->create();
+        $alheia = (string) \Illuminate\Support\Str::uuid();
+        \Illuminate\Support\Facades\DB::table('document_folders')->insert(['id' => $alheia, 'profile_id' => $outro->id, 'parent_id' => null, 'name' => 'Pasta de outra pessoa', 'created_at' => now(), 'updated_at' => now()]);
+        $leitura = $this->lida('2021-03-18', 'a.pdf', 'A');
+
+        foreach ([$alheia, 'inventada'] as $id) {
+            Livewire::test(HealthExamResultForm::class, ['leitura' => $leitura->id])->set('folderId', $id)->call('save')->assertHasErrors('folderId');
+            Livewire::test(HealthExamResultForm::class, ['leitura' => $leitura->id])->set('folderId', $id)->call('keepFile')->assertHasErrors('folderId');
+        }
+
+        $this->assertSame([0, 0], [HealthExamReport::query()->count(), Document::query()->count()]);
+        $this->assertSame(ProcessingStatus::Completed, $leitura->fresh()->status, 'a leitura continua esperando a conferência');
+    }
+
+    public function test_na_fila_a_pasta_escolhida_acompanha_o_proximo_laudo(): void
+    {
+        $pasta = app(DocumentFolderService::class)->create('Exames', null);
+        $primeira = $this->lida('2021-03-18', 'a.pdf', 'A');
+        $segunda = $this->lida('2022-04-09', 'b.pdf', 'B');
+
+        Livewire::withQueryParams(['fila' => 1])->test(HealthExamResultForm::class, ['leitura' => $primeira->id])
+            ->set('folderId', $pasta->id)->call('save')
+            ->assertRedirect(route('health.exams.reading', ['leitura' => $segunda->id, 'fila' => 1, 'pasta' => $pasta->id]));
+
+        // O próximo já abre com a pasta marcada.
+        Livewire::withQueryParams(['fila' => 1, 'pasta' => $pasta->id])->test(HealthExamResultForm::class, ['leitura' => $segunda->id])
+            ->assertSet('folderId', $pasta->id)->call('save');
+
+        $this->assertSame([$pasta->id, $pasta->id], Document::query()->orderBy('created_at')->pluck('folder_id')->all());
+    }
     public function test_o_botao_de_enviar_nao_junta_wire_loading_attr_com_disabled_do_servidor(): void
     {
         // No navegador, wire:loading.attr="disabled" junto com @disabled deixava o botão preso fechado depois que o arquivo chegava (Livewire

@@ -481,7 +481,7 @@ final class FormConsequence
     }
 
     /** @return list<string> */
-    public static function examResult(string $tipo, int $valores, int $exames, bool $comArquivo, bool $comPedido): array
+    public static function examResult(string $tipo, int $valores, int $exames, bool $comArquivo, bool $comPedido, ?string $pasta = null): array
     {
         $linhas = [];
 
@@ -498,7 +498,7 @@ final class FormConsequence
         }
 
         if ($comArquivo) {
-            $linhas[] = 'O arquivo vai para os Documentos, como exame de saúde desta pessoa. Quem pode vê-lo segue a regra dos Documentos.';
+            $linhas[] = 'O arquivo vai para os Documentos'.($pasta !== null ? ", na pasta {$pasta}" : '').', como exame de saúde desta pessoa. Quem pode vê-lo segue a regra dos Documentos.';
         }
 
         return $linhas;

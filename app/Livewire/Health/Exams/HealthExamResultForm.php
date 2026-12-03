@@ -11,6 +11,8 @@ use App\Models\HealthExamReport;
 use App\Models\HealthExamRequest;
 use App\Services\HealthExamForecastService;
 use App\Services\HealthExamReadingService;
+use App\Models\DocumentFolder;
+use App\Services\DocumentFolderService;
 use App\Services\HealthExamResultService;
 use App\Support\Forms\FormConsequence;
 use App\Support\Health\ExamCatalog;
@@ -51,6 +53,10 @@ class HealthExamResultForm extends Component
     /** Veio da fila de laudos antigos: salvar, deixar para depois ou descartar leva ao próximo laudo pronto. */
     #[Url(as: 'fila')]
     public bool $inQueue = false;
+
+    /** A pasta dos Documentos onde o arquivo do laudo vai. Na fila, a escolha acompanha a pessoa de um laudo para o próximo (`?pasta=`). */
+    #[Url(as: 'pasta')]
+    public string $folderId = '';
 
     public string $memberId = '';
 
@@ -151,10 +157,11 @@ class HealthExamResultForm extends Component
             'values.*.unit' => ['nullable', 'string', 'max:60'],
             'values.*.reference' => ['nullable', 'string', 'max:300'],
             'itemIds' => ['array'],
+            'folderId' => ['nullable', 'string', $this->folderRule()],
         ], [
             'examName.required_if' => 'Informe o nome do exame.',
             'conclusion.required_if' => 'Copie a conclusão do laudo.',
-        ], ['performedOn' => 'data do exame', 'lab' => 'local', 'doctor' => 'médico', 'examName' => 'exame', 'conclusion' => 'conclusão', 'highlight' => 'medida em destaque']);
+        ], ['folderId' => 'pasta', 'performedOn' => 'data do exame', 'lab' => 'local', 'doctor' => 'médico', 'examName' => 'exame', 'conclusion' => 'conclusão', 'highlight' => 'medida em destaque']);
 
         $dados = [
             'kind' => $this->kind, 'performed_on' => $this->performedOn, 'lab' => $this->lab, 'doctor' => $this->doctor,
@@ -167,7 +174,7 @@ class HealthExamResultForm extends Component
             if ($this->readingId !== null) {
                 $leitura = HealthExamReading::query()->findOrFail($this->readingId);
                 $dados['professional_id'] = $this->resolveProfessional($leitura->member_id, $this->doctor);
-                $leitor->confirm($leitura, $dados, $itens, $this->author());
+                $leitor->confirm($leitura, $dados, $itens, $this->author(), $this->folderId !== '' ? $this->folderId : null);
             } else {
                 $pedido = $this->pedidoId !== null ? HealthExamRequest::query()->findOrFail($this->pedidoId) : null;
                 $membro = $this->personOrFail($pedido?->member_id ?? $this->memberId);
@@ -202,15 +209,19 @@ class HealthExamResultForm extends Component
 
         session()->flash('status', $mensagem);
         $this->redirect(
-            $proxima !== null ? route('health.exams.reading', ['leitura' => $proxima->id, 'fila' => 1]) : ($this->inQueue ? route('health.exams.history') : $destino),
+            $proxima !== null
+                ? route('health.exams.reading', ['leitura' => $proxima->id, 'fila' => 1] + ($this->folderId !== '' ? ['pasta' => $this->folderId] : []))
+                : ($this->inQueue ? route('health.exams.history') : $destino),
             navigate: true,
         );
     }
 
     public function keepFile(HealthExamReadingService $leitor): void
     {
+        $this->validate(['folderId' => ['nullable', 'string', $this->folderRule()]], [], ['folderId' => 'pasta']);
+
         try {
-            $leitor->keepFileOnly(HealthExamReading::query()->findOrFail($this->readingId), $this->author());
+            $leitor->keepFileOnly(HealthExamReading::query()->findOrFail($this->readingId), $this->author(), $this->folderId !== '' ? $this->folderId : null);
         } catch (InvalidArgumentException $e) {
             $this->addError('form', $e->getMessage());
 
@@ -241,6 +252,9 @@ class HealthExamResultForm extends Component
             }
         }
 
+        // Pastas dos Documentos (só quem enxerga pastas: o cuidador não, a estrutura é do dono). Só faz sentido com arquivo para guardar.
+        $arvore = $leitura !== null && $leitura->isOpen() ? app(DocumentFolderService::class)->flatTree() : collect();
+
         $marcados = count(array_filter($this->values, fn (array $v) => (bool) $v['on'] && trim((string) $v['name']) !== '' && trim((string) $v['value']) !== ''));
 
         return view('livewire.health.exams.health-exam-result-form', [
@@ -258,8 +272,19 @@ class HealthExamResultForm extends Component
             'parecido' => $leitura !== null && $leitura->isOpen() && $this->loaded && $this->performedOn !== ''
                 ? $leitor->similarReport($this->memberId, $this->performedOn, $this->kind, $this->examName, $this->values)
                 : null,
-            'consequencia' => FormConsequence::examResult($this->kind, $marcados, count($this->itemIds), $leitura !== null, $pedido !== null),
+            'arvoreDePastas' => $arvore,
+            'consequencia' => FormConsequence::examResult($this->kind, $marcados, count($this->itemIds), $leitura !== null, $pedido !== null, $arvore->firstWhere('pasta.id', $this->folderId)['caminho'] ?? null),
         ]);
+    }
+
+    /** A pasta vem do navegador: só vale uma que exista NESTE perfil (o escopo do model confere). */
+    private function folderRule(): \Closure
+    {
+        return function (string $atributo, mixed $valor, \Closure $falhar): void {
+            if ($valor !== '' && $valor !== null && ! DocumentFolder::query()->whereKey($valor)->exists()) {
+                $falhar('A pasta escolhida não existe mais.');
+            }
+        };
     }
 
     protected function professionalPersonId(): string

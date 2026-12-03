@@ -145,6 +145,19 @@
                 </section>
             @endif
 
+            @if ($arvoreDePastas->isNotEmpty())
+                <section class="card space-y-2 p-5" data-pasta-do-laudo>
+                    <label for="pasta-do-laudo" class="block text-xs font-medium text-slate-500 dark:text-slate-400">Pasta nos Documentos (opcional)</label>
+                    <select id="pasta-do-laudo" wire:model.live="folderId" class="select w-full sm:max-w-md">
+                        <option value="">Sem pasta (raiz)</option>
+                        @foreach ($arvoreDePastas as $linha)
+                            <option value="{{ $linha['pasta']->id }}">{{ str_repeat('— ', $linha['nivel']) }}{{ $linha['pasta']->name }}</option>
+                        @endforeach
+                    </select>
+                    <p class="text-xs text-slate-400">Onde o arquivo do laudo fica guardado. Quem vê cada documento continua sendo decidido pela categoria, não pela pasta.</p>
+                </section>
+            @endif
+
             <x-form-consequence :lines="$consequencia" />
             @error('form') <p class="text-sm text-red-700 dark:text-red-400" data-form-error>{{ $message }}</p> @enderror
             <x-form-errors />

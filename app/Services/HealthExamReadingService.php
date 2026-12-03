@@ -185,7 +185,7 @@ class HealthExamReadingService
      * @param  array<string, mixed>  $dados  os mesmos de HealthExamResultService::save, já revisados
      * @param  list<string>  $itemIds
      */
-    public function confirm(HealthExamReading $leitura, array $dados, array $itemIds, ?ProfileMember $autor): HealthExamReport
+    public function confirm(HealthExamReading $leitura, array $dados, array $itemIds, ?ProfileMember $autor, ?string $pastaId = null): HealthExamReport
     {
         if (! $leitura->isOpen()) {
             throw new InvalidArgumentException('Esta leitura já foi salva ou descartada.');
@@ -195,7 +195,7 @@ class HealthExamReadingService
 
         $caminho = $leitura->source_path;
 
-        $laudo = DB::transaction(function () use ($leitura, $dados, $itemIds, $autor, $caminho): HealthExamReport {
+        $laudo = DB::transaction(function () use ($leitura, $dados, $itemIds, $autor, $caminho, $pastaId): HealthExamReport {
             // Trava a linha: dois cliques em "Salvar" não podem criar dois laudos.
             $atual = HealthExamReading::query()->lockForUpdate()->findOrFail($leitura->id);
 
@@ -222,6 +222,8 @@ class HealthExamReadingService
                     'category' => DocumentCategory::HealthExam->value,
                     'title' => mb_substr(($laudo->exam_name ?? $pedido?->title ?? 'Resultado de exames').' · '.$laudo->performed_on->format('d/m/Y'), 0, 120),
                     'member_id' => $membro->id,
+                    // Só vale pasta DESTE perfil (DocumentService::pastaDoPerfil confere); sem pasta, vai para a raiz.
+                    'folder_id' => $pastaId,
                 ], $autor, self::mimeOf($caminho));
 
                 $documento->update([
@@ -247,7 +249,7 @@ class HealthExamReadingService
      * "Guardar só o arquivo": para o laudo que a pessoa quer ter nos Documentos mas não quer no histórico de resultados. O arquivo vai para
      * Documentos (exame de saúde da pessoa), nenhum resultado é criado e a linha da leitura fica (o teto diário conta nela).
      */
-    public function keepFileOnly(HealthExamReading $leitura, ?ProfileMember $autor): Document
+    public function keepFileOnly(HealthExamReading $leitura, ?ProfileMember $autor, ?string $pastaId = null): Document
     {
         if (! $leitura->isOpen()) {
             throw new InvalidArgumentException('Esta leitura já foi salva ou descartada.');
@@ -257,7 +259,7 @@ class HealthExamReadingService
 
         $caminho = $leitura->source_path;
 
-        $documento = DB::transaction(function () use ($leitura, $caminho, $autor): Document {
+        $documento = DB::transaction(function () use ($leitura, $caminho, $autor, $pastaId): Document {
             $atual = HealthExamReading::query()->lockForUpdate()->findOrFail($leitura->id);
 
             if (! $atual->isOpen()) {
@@ -277,6 +279,7 @@ class HealthExamReadingService
                 'category' => DocumentCategory::HealthExam->value,
                 'title' => mb_substr(($nome !== '' ? $nome : 'Laudo de exame').$data, 0, 120),
                 'member_id' => $membro->id,
+                'folder_id' => $pastaId,
             ], $autor, self::mimeOf($caminho));
 
             $atual->update(['status' => ProcessingStatus::Committed, 'summary' => null, 'source_path' => '', 'error' => null]);
