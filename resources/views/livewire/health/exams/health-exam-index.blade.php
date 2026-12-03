@@ -5,6 +5,7 @@
             <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">O que o médico pediu, as datas e os resultados para comparar.</p>
         </div>
         <div class="flex flex-wrap gap-2">
+            <a href="{{ route('health.exams.history') }}" wire:navigate class="btn-secondary px-3 py-2 text-sm" data-laudos-antigos>Laudos antigos</a>
             <a href="{{ route('health.exams.results') }}" wire:navigate class="btn-secondary px-3 py-2 text-sm">Comparar resultados</a>
             <a data-write href="{{ route('health.exams.create') }}" wire:navigate class="btn-primary px-3 py-2 text-sm">+ Novo pedido</a>
         </div>
@@ -18,7 +19,7 @@
 
     <section class="card space-y-3 p-5" data-resultado-avulso>
         <p class="eyebrow">Já tem um laudo?</p>
-        <p class="text-sm text-slate-600 dark:text-slate-300">Guarde também os de anos anteriores: eles entram na comparação.</p>
+        <p class="text-sm text-slate-600 dark:text-slate-300">Guarde também os de anos anteriores: eles entram na comparação. Para subir vários de uma vez, use <a href="{{ route('health.exams.history') }}" wire:navigate class="underline">Laudos antigos</a>.</p>
         <div class="flex flex-wrap items-start gap-2">
             <livewire:health.exams.health-exam-upload :appointment-id="$appointmentId" />
             <a data-write href="{{ route('health.exams.manual') }}" wire:navigate class="btn-ghost px-3 py-2 text-sm">Digitar à mão</a>

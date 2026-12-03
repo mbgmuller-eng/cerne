@@ -302,6 +302,7 @@ Route::middleware(['auth', 'verified', 'termos', 'dois-passos', 'cuidado'])->gro
         Route::get('/saude/exames', \App\Livewire\Health\Exams\HealthExamIndex::class)->name('health.exams.index');
         Route::get('/saude/exames/novo', \App\Livewire\Health\Exams\HealthExamBuilder::class)->name('health.exams.create');
         Route::get('/saude/exames/resultados', \App\Livewire\Health\Exams\HealthExamResults::class)->name('health.exams.results');
+        Route::get('/saude/exames/laudos-antigos', \App\Livewire\Health\Exams\HealthExamHistory::class)->name('health.exams.history');
         Route::get('/saude/exames/resultado', \App\Livewire\Health\Exams\HealthExamResultForm::class)->name('health.exams.manual');
         Route::get('/saude/exames/laudos/{leitura}', \App\Livewire\Health\Exams\HealthExamResultForm::class)->name('health.exams.reading');
         Route::get('/saude/exames/{pedido}', \App\Livewire\Health\Exams\HealthExamShow::class)->name('health.exams.show');

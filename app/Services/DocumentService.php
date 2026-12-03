@@ -42,16 +42,18 @@ class DocumentService
      * apólice, cada uma com a sua cópia.
      *
      * @param  array<string, mixed>  $dados  category, title, member_id, insurance_policy_id, expires_on
+     * @param  string  $mime  o tipo do arquivo (PDF, ou a foto de um laudo): a extensão guardada segue ele
      */
-    public function adopt(string $disco, string $caminhoOrigem, string $nomeOriginal, array $dados, ?ProfileMember $autor = null): Document
+    public function adopt(string $disco, string $caminhoOrigem, string $nomeOriginal, array $dados, ?ProfileMember $autor = null, string $mime = 'application/pdf'): Document
     {
         $perfilId = app(ProfileContext::class)->profileId();
         $cofre = Storage::disk(config('cerne.document_vault.disk'));
-        $destino = config('cerne.document_vault.path').'/'.$perfilId.'/'.Str::random(40).'.pdf';
+        $extensao = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'][$mime] ?? 'pdf';
+        $destino = config('cerne.document_vault.path').'/'.$perfilId.'/'.Str::random(40).'.'.$extensao;
 
         $cofre->put($destino, Storage::disk($disco)->readStream($caminhoOrigem));
 
-        return $this->registrar($dados, $destino, $nomeOriginal, 'application/pdf', $cofre->size($destino), $autor);
+        return $this->registrar($dados, $destino, $nomeOriginal, $extensao === 'pdf' ? 'application/pdf' : $mime, $cofre->size($destino), $autor);
     }
 
     /** @param  array<string, mixed>  $dados */

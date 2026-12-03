@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 
 /**
@@ -46,6 +47,10 @@ class HealthExamResultForm extends Component
     /** O formulário já recebeu o que a leitura trouxe (ou o ponto de partida da digitação): o que a pessoa corrige não é sobrescrito. */
     #[Locked]
     public bool $loaded = false;
+
+    /** Veio da fila de laudos antigos: salvar, deixar para depois ou descartar leva ao próximo laudo pronto. */
+    #[Url(as: 'fila')]
+    public bool $inQueue = false;
 
     public string $memberId = '';
 
@@ -184,16 +189,42 @@ class HealthExamResultForm extends Component
             return;
         }
 
-        session()->flash('status', 'Resultado salvo.');
-        $this->redirect($this->pedidoId !== null ? route('health.exams.show', $this->pedidoId) : route('health.exams.results'), navigate: true);
+        $this->finish('Resultado salvo.', $this->pedidoId !== null ? route('health.exams.show', $this->pedidoId) : route('health.exams.results'));
+    }
+
+    /**
+     * Depois de salvar, guardar só o arquivo ou descartar: na fila de laudos antigos segue para o próximo pronto (ou, acabando, para o histórico);
+     * fora dela vai para onde sempre foi.
+     */
+    private function finish(string $mensagem, string $destino): void
+    {
+        $proxima = $this->inQueue && $this->readingId !== null ? app(HealthExamReadingService::class)->nextToReview($this->readingId) : null;
+
+        session()->flash('status', $mensagem);
+        $this->redirect(
+            $proxima !== null ? route('health.exams.reading', ['leitura' => $proxima->id, 'fila' => 1]) : ($this->inQueue ? route('health.exams.history') : $destino),
+            navigate: true,
+        );
+    }
+
+    public function keepFile(HealthExamReadingService $leitor): void
+    {
+        try {
+            $leitor->keepFileOnly(HealthExamReading::query()->findOrFail($this->readingId), $this->author());
+        } catch (InvalidArgumentException $e) {
+            $this->addError('form', $e->getMessage());
+
+            return;
+        }
+
+        $this->finish('O arquivo foi guardado nos Documentos. Nenhum resultado foi criado.', route('health.exams.index'));
     }
 
     public function discard(HealthExamReadingService $leitor): void
     {
         $leitor->discard(HealthExamReading::query()->findOrFail($this->readingId));
 
-        session()->flash('status', 'Laudo descartado. O arquivo foi apagado.');
-        $this->redirect($this->pedidoId !== null ? route('health.exams.show', $this->pedidoId) : route('health.exams.index'), navigate: true);
+        $this->finish('Laudo descartado. O arquivo foi apagado.', $this->pedidoId !== null ? route('health.exams.show', $this->pedidoId) : route('health.exams.index'));
     }
 
     public function render(HealthExamReadingService $leitor)
@@ -222,6 +253,11 @@ class HealthExamResultForm extends Component
             'pessoas' => $pedido === null && $leitura === null ? $this->people() : collect(),
             'nomeDaPessoa' => $this->people()->firstWhere('id', $this->memberId)?->name,
             'itensAbertos' => $pedido?->items->whereNull('report_id')->values() ?? collect(),
+            'proxima' => $this->inQueue && $leitura !== null ? $leitor->nextToReview($leitura->id) : null,
+            'faltam' => $this->inQueue && $leitura !== null ? max(0, $leitor->toReviewCount() - ($leitura->isOpen() && $leitura->status === ProcessingStatus::Completed ? 1 : 0)) : 0,
+            'parecido' => $leitura !== null && $leitura->isOpen() && $this->loaded && $this->performedOn !== ''
+                ? $leitor->similarReport($this->memberId, $this->performedOn, $this->kind, $this->examName, $this->values)
+                : null,
             'consequencia' => FormConsequence::examResult($this->kind, $marcados, count($this->itemIds), $leitura !== null, $pedido !== null),
         ]);
     }

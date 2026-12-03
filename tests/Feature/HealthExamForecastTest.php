@@ -554,7 +554,7 @@ class HealthExamForecastTest extends TestCase
         {
             public function __construct(private readonly array $resposta) {}
 
-            protected function ask(string $conteudo): array
+            protected function ask(string $conteudo, string $mime = 'application/pdf'): array
             {
                 return $this->resposta;
             }

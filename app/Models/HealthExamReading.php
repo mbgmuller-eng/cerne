@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * Um PDF de laudo mandado para leitura por IA. O que a leitura devolve fica em `summary` até a pessoa revisar e salvar: nada vira resultado antes
  * disso. A linha continua depois (sem o arquivo nem o resumo) porque o teto diário de leituras é contado nela.
  */
-#[Fillable(['profile_id', 'member_id', 'request_id', 'appointment_id', 'status', 'source_path', 'original_filename', 'summary', 'error', 'report_id', 'created_by_member_id', 'created_by_user_id', 'changed_by_user_id'])]
+#[Fillable(['profile_id', 'member_id', 'request_id', 'appointment_id', 'status', 'source_path', 'original_filename', 'file_hash', 'summary', 'error', 'report_id', 'created_by_member_id', 'created_by_user_id', 'changed_by_user_id'])]
 class HealthExamReading extends Model
 {
     use BelongsToProfile, HasActorUser, HasUuids, IsCoupleHealthData;

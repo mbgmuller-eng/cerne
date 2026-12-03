@@ -475,8 +475,8 @@ final class FormConsequence
     public static function examReading(): array
     {
         return [
-            'O PDF é enviado à Anthropic, que faz a leitura. O laudo pode trazer o seu nome e documentos.',
-            'Nada vira resultado sem a sua revisão. Ao salvar a revisão, o PDF vai para os Documentos; se descartar, ele é apagado.',
+            'O arquivo (PDF ou foto) é enviado à Anthropic, que faz a leitura. O laudo pode trazer o seu nome e documentos.',
+            'Nada vira resultado sem a sua revisão. Ao salvar a revisão, o arquivo vai para os Documentos; se descartar, ele é apagado.',
         ];
     }
 
@@ -498,7 +498,7 @@ final class FormConsequence
         }
 
         if ($comArquivo) {
-            $linhas[] = 'O PDF vai para os Documentos, como exame de saúde desta pessoa. Quem pode vê-lo segue a regra dos Documentos.';
+            $linhas[] = 'O arquivo vai para os Documentos, como exame de saúde desta pessoa. Quem pode vê-lo segue a regra dos Documentos.';
         }
 
         return $linhas;

@@ -416,7 +416,7 @@ class HealthExamsTest extends TestCase
         $botao = fn (string $html): string => preg_match('/<button[^>]*data-enviar-laudo[^>]*>/', $html, $m) === 1 ? $m[0] : '';
 
         $tela = Livewire::test(HealthExamUpload::class)->set('open', true)
-            ->assertSee('Arquivo do laudo (PDF)')
+            ->assertSee('Arquivo do laudo (PDF ou foto)')
             ->assertSee('Toque em Escolher arquivo')
             ->assertDontSeeHtml('data-laudo-escolhido');
         $this->assertMatchesRegularExpression('/\sdisabled[\s>]/',$botao($tela->html()), 'sem arquivo escolhido o botão fica fechado');
@@ -432,9 +432,15 @@ class HealthExamsTest extends TestCase
         $tela->call('close')->assertSet('open', false)->assertSet('arquivo', null)->assertHasNoErrors();
     }
 
-    public function test_sem_a_chave_da_api_nada_e_enviado_e_so_pdf_e_aceito(): void
+    public function test_sem_a_chave_da_api_nada_e_enviado_e_so_pdf_ou_foto_sao_aceitos(): void
     {
-        Livewire::test(HealthExamUpload::class)->set('arquivo', UploadedFile::fake()->create('foto.jpg', 10, 'image/jpeg'))->call('send')->assertHasErrors('arquivo');
+        // Planilha e outros tipos não são laudo; a foto é aceita (a leitura recebe como imagem).
+        Livewire::test(HealthExamUpload::class)->set('arquivo', UploadedFile::fake()->create('planilha.csv', 10, 'text/csv'))->call('send')->assertHasErrors('arquivo');
+        Livewire::test(HealthExamUpload::class)->set('arquivo', UploadedFile::fake()->image('foto.jpg', 400, 600))->call('send')->assertHasNoErrors('arquivo');
+        $this->assertSame(1, HealthExamReading::query()->count());
+        HealthExamReading::query()->delete();
+        $disco = Storage::disk(config('cerne.documents.disk'));
+        $disco->delete($disco->allFiles(config('cerne.documents.path')));
 
         config(['cerne.ai.api_key' => null]);
         Livewire::test(HealthExamUpload::class)->set('open', true)->assertSee('não está disponível')
@@ -754,7 +760,7 @@ class HealthExamsTest extends TestCase
         {
             public function __construct(private readonly array|\Throwable $resposta) {}
 
-            protected function ask(string $conteudo): array
+            protected function ask(string $conteudo, string $mime = 'application/pdf'): array
             {
                 if ($this->resposta instanceof \Throwable) {
                     throw $this->resposta;

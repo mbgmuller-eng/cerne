@@ -151,7 +151,7 @@ return [
         'lead_quote_reads_per_day' => (int) env('CERNE_LEAD_QUOTE_READS_PER_DAY', 20),
 
         // Idem para o laudo de exame lido na Saúde (ver HealthExamReadingService).
-        'exam_reads_per_day' => (int) env('CERNE_EXAM_READS_PER_DAY', 10),
+        'exam_reads_per_day' => (int) env('CERNE_EXAM_READS_PER_DAY', 40),
 
         // Teto geral de envios na tela Importar (extrato, fatura, relatório) por perfil e por dia.
         'document_imports_per_day' => (int) env('CERNE_DOCUMENT_IMPORTS_PER_DAY', 40),

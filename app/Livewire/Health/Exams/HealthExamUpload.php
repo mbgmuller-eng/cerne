@@ -82,12 +82,22 @@ class HealthExamUpload extends Component
     public function send(HealthExamReadingService $leitor): void
     {
         $this->validate(
-            ['arquivo' => ['required', 'file', 'mimes:pdf', 'max:'.(config('cerne.ai.max_upload_mb') * 1024)]],
-            ['arquivo.mimes' => 'Envie o laudo em PDF.'],
+            ['arquivo' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:'.(config('cerne.ai.max_upload_mb') * 1024)]],
+            ['arquivo.mimes' => 'Envie o laudo em PDF ou em foto (JPG, PNG ou WEBP).'],
             ['arquivo' => 'arquivo'],
         );
 
         $pedido = $this->pedidoId !== null ? HealthExamRequest::query()->findOrFail($this->pedidoId) : null;
+
+        // O mesmo arquivo não é lido duas vezes (cada leitura é uma chamada paga).
+        $hash = @hash_file('sha256', $this->arquivo->getRealPath());
+        $membroDoArquivo = $pedido?->member_id ?? $this->memberId;
+
+        if (is_string($hash) && $membroDoArquivo !== '' && $leitor->alreadySent($membroDoArquivo, $hash) !== null) {
+            $this->addError('arquivo', 'Este arquivo já foi enviado antes. Veja em Laudos antigos ou nos Documentos.');
+
+            return;
+        }
 
         $consulta = $this->appointmentId !== null ? app(HealthExamForecastService::class)->awaitingWithoutOrder($this->appointmentId) : null;
 

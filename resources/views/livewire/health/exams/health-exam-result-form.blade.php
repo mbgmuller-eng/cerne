@@ -1,10 +1,13 @@
 <div class="space-y-6">
     <div>
-        <a href="{{ $pedido ? route('health.exams.show', $pedido->id) : route('health.exams.index') }}" wire:navigate class="text-xs text-slate-500 hover:underline dark:text-slate-400">← {{ $pedido?->title ?? 'Exames' }}</a>
+        <a href="{{ $inQueue ? route('health.exams.history') : ($pedido ? route('health.exams.show', $pedido->id) : route('health.exams.index')) }}" wire:navigate class="text-xs text-slate-500 hover:underline dark:text-slate-400">← {{ $inQueue ? 'Laudos antigos' : ($pedido?->title ?? 'Exames') }}</a>
         <h1 class="mt-1 font-display text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">{{ $leitura ? 'Confira antes de salvar' : 'Digitar resultado' }}</h1>
         <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {{ $nomeDaPessoa }}@if ($leitura && ! $encerrada) · {{ $leitura->original_filename }}@endif
         </p>
+        @if ($inQueue && $leitura && ! $encerrada && ! $esperando)
+            <p class="mt-1 text-xs font-medium text-saude-800 dark:text-saude-200" data-faltam>{{ $faltam === 0 ? 'Este é o último laudo pronto da fila.' : ($faltam === 1 ? 'Falta 1 laudo para conferir depois deste.' : 'Faltam '.$faltam.' laudos para conferir depois deste.') }}</p>
+        @endif
     </div>
 
     @if ($esperando)
@@ -23,9 +26,15 @@
     @else
         <form wire:submit="save" class="space-y-4">
             @if ($leitura && $leitura->status === \App\Enums\ProcessingStatus::Failed)
-                <p class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200" data-falha>{{ $leitura->error }} Se salvar aqui, o PDF vai junto.</p>
+                <p class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200" data-falha>{{ $leitura->error }} Se salvar aqui, o arquivo vai junto.</p>
             @elseif ($leitura)
-                <p class="rounded-xl bg-saude-200/30 p-3 text-sm text-slate-700 dark:bg-saude-800/30 dark:text-slate-200">A leitura pode errar. Compare com o PDF, corrija o que for preciso e desmarque o que não quer guardar.{{ $readingNotes !== '' ? ' Observação da leitura: '.$readingNotes : '' }}</p>
+                <p class="rounded-xl bg-saude-200/30 p-3 text-sm text-slate-700 dark:bg-saude-800/30 dark:text-slate-200">A leitura pode errar. Compare com o arquivo, corrija o que for preciso e desmarque o que não quer guardar.{{ $readingNotes !== '' ? ' Observação da leitura: '.$readingNotes : '' }}</p>
+            @endif
+
+            @if ($parecido)
+                <p class="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200" data-laudo-parecido>
+                    <strong>Parece um laudo que já está no histórico:</strong> {{ $parecido->exam_name ?: 'resultados de '.$parecido->performed_on->format('d/m/Y') }}, de {{ $parecido->performed_on->format('d/m/Y') }}. Se for o mesmo, descarte este para não contar duas vezes.
+                </p>
             @endif
 
             <section class="card space-y-3 p-5">
@@ -140,8 +149,12 @@
             @error('form') <p class="text-sm text-red-700 dark:text-red-400" data-form-error>{{ $message }}</p> @enderror
             <x-form-errors />
             <div class="flex flex-wrap items-center gap-3">
-                <button type="submit" class="btn-primary px-4 py-2 text-sm">Salvar resultado</button>
+                <button type="submit" class="btn-primary px-4 py-2 text-sm" data-salvar-resultado>{{ $inQueue && $proxima ? 'Salvar e conferir o próximo' : 'Salvar resultado' }}</button>
+                @if ($inQueue && $leitura)
+                    <a href="{{ $proxima ? route('health.exams.reading', ['leitura' => $proxima->id, 'fila' => 1]) : route('health.exams.history') }}" wire:navigate class="btn-ghost px-3 py-2 text-sm" data-deixar-para-depois>Deixar para depois</a>
+                @endif
                 @if ($leitura)
+                    <button type="button" wire:click="keepFile" wire:confirm="Guardar só o arquivo nos Documentos? Nenhum resultado entra no histórico." class="btn-ghost px-3 py-2 text-sm" data-guardar-so-arquivo>Guardar só o arquivo nos Documentos</button>
                     <button type="button" wire:click="discard" wire:confirm="Descartar este laudo? O arquivo será apagado." class="btn-ghost px-3 py-2 text-sm">Descartar</button>
                 @endif
             </div>

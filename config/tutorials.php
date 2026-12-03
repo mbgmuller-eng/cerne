@@ -319,6 +319,19 @@ return [
             'tip' => 'Guarde também os laudos de anos anteriores: eles entram na comparação.',
         ],
 
+        'health.exams.history' => [
+            'title' => 'Laudos antigos',
+            'summary' => 'Suba exames de anos anteriores de uma vez e veja o histórico por ano.',
+            'steps' => [
+                'Solte aqui os PDFs ou as fotos dos laudos, de qualquer ano e de qualquer tipo de exame.',
+                'Use “Enviar para leitura”. A leitura leva alguns minutos e você pode sair da tela.',
+                'Quando estiverem prontos, use “Conferir”: um laudo por vez, comparando com o papel.',
+                'Salve cada um. O resultado entra na comparação e o arquivo vai para os Documentos.',
+                'Laudo que você só quer guardar, sem comparar, vai para os Documentos com “Guardar só o arquivo”.',
+            ],
+            'tip' => 'O mesmo arquivo não é lido duas vezes, e o limite de leituras do dia vale para a fila inteira.',
+        ],
+
         'health.exams.create' => [
             'title' => 'Novo pedido de exame',
             'summary' => 'Escolha o tipo, marque o que foi pedido e escreva o detalhe de cada exame.',
