@@ -172,7 +172,7 @@
     @endif
 
     {{-- Regra de orçamento do mês (meta x lançado por área) ---------------- --}}
-    <livewire:budget.rule-summary />
+    <livewire:budget.rule-summary :year="$referencia->year" :month="$referencia->month" :key="'regra-'.$referencia->year.'-'.$referencia->month" />
 
     {{-- Evolução ---------------------------------------------------------- --}}
     <div class="card p-6">

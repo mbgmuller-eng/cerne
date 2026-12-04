@@ -290,6 +290,24 @@ class BudgetRuleConsultantTest extends TestCase
             ->assertSee('Regra do mês')->assertSee('R$ 500,00 de R$ 3.000,00')->assertSee('Faltam R$ 2.500,00');
     }
 
+    public function test_o_cartao_do_painel_acompanha_o_mes_escolhido_e_nao_o_de_hoje(): void
+    {
+        $membro = ProfileMember::query()->where('profile_id', $this->perfilA->id)->first();
+        $this->actingAs($this->donoA);
+        app(ProfileContext::class)->set($this->perfilA, $membro);
+
+        $this->regra($this->perfilA);
+        // A receita está em outubro; hoje é novembro (sem receita nenhuma).
+        IncomeRecord::factory()->create(['profile_id' => $this->perfilA->id, 'member_id' => null, 'amount' => '8000.00', 'received_date' => '2026-10-05']);
+
+        Livewire::withQueryParams(['ano' => 2026, 'mes' => 10])->test(Dashboard::class)
+            ->assertSee('receita de R$ 8.000,00')
+            ->assertSee('R$ 0,00 de R$ 4.000,00')
+            // Voltar ao mês de hoje (sem receita) leva o cartão junto.
+            ->call('currentMonth')
+            ->assertSee('receita de R$ 0,00');
+    }
+
     public function test_o_cartao_resumo_aparece_no_painel_e_no_fluxo_de_caixa_e_nao_para_o_corretor(): void
     {
         $membro = ProfileMember::query()->where('profile_id', $this->perfilA->id)->first();
