@@ -3,6 +3,7 @@
 namespace App\Services\Extraction;
 
 use App\Models\ExpenseCategorizationRule;
+use App\Models\FixedBill;
 use App\Models\FixedBillPayment;
 use App\Models\IncomeCategorizationRule;
 use App\Models\RecurringIncomeOccurrence;
@@ -36,7 +37,7 @@ class CategorizationRuleMatcher
     public const FIXED_BILL_DAYS_AFTER_DUE = 10;
 
     /**
-     * @return array{rule: ExpenseCategorizationRule, category_id: string, subcategory_id: ?string, necessity: \App\Enums\Necessity, fixed_bill_payment: ?FixedBillPayment}|null
+     * @return array{rule: ExpenseCategorizationRule, category_id: string, subcategory_id: ?string, necessity: \App\Enums\Necessity, fixed_bill_payment: ?FixedBillPayment, debt_installments: Collection<int, \App\Models\DebtInstallment>}|null
      */
     public function matchExpense(string $descricao, CarbonImmutable $data, ?string $valor = null): ?array
     {
@@ -46,14 +47,20 @@ class CategorizationRuleMatcher
             return null;
         }
 
+        // Conta fixa que espelha uma dívida não baixa o vencimento: a baixa vai para a parcela mais próxima (DebtInstallmentMatcher).
+        $dividaId = $regra->fixed_bill_id !== null ? FixedBill::query()->whereKey($regra->fixed_bill_id)->value('debt_id') : null;
+
         return [
             'rule' => $regra,
             'category_id' => $regra->category_id,
             'subcategory_id' => $regra->subcategory_id,
             'necessity' => $regra->necessity,
-            'fixed_bill_payment' => $regra->fixed_bill_id !== null
+            'fixed_bill_payment' => $regra->fixed_bill_id !== null && $dividaId === null
                 ? $this->closestFixedBillPayment($regra->fixed_bill_id, $data)
                 : null,
+            'debt_installments' => $dividaId !== null
+                ? app(DebtInstallmentMatcher::class)->installmentsOf($dividaId, $data)
+                : collect(),
         ];
     }
 

@@ -85,6 +85,33 @@ class DebtInstallmentMatcher
         return ['sugerida' => $sugerida, 'opcoes' => $ordenadas->take(8)->values()];
     }
 
+    /**
+     * As parcelas em aberto de UMA dívida perto da data do pagamento, a mais perto primeiro. É o caminho da conta fixa que espelha a dívida:
+     * ligar uma regra a ela escolhe a dívida, e quem recebe a baixa é a parcela (o vencimento da conta fixa acompanha sozinho).
+     * Janela como a de match(): pagou até 10 dias antes de vencer ou até 45 dias depois; o vencimento pode estar até 15 dias à frente
+     * (parcela paga adiantada, como numa conta fixa comum).
+     *
+     * @return Collection<int, DebtInstallment>
+     */
+    public function installmentsOf(string $dividaId, CarbonImmutable $data): Collection
+    {
+        $divida = Debt::query()->where('status', DebtStatus::Active->value)->find($dividaId);
+
+        if ($divida === null) {
+            return collect();
+        }
+
+        return DebtInstallment::query()
+            ->where('debt_id', $divida->id)
+            ->where('status', DebtInstallmentStatus::Open->value)
+            ->whereBetween('due_date', [$data->subDays(self::DAYS_LATE)->toDateString(), $data->addDays(CategorizationRuleMatcher::FIXED_BILL_DAYS_BEFORE_DUE)->toDateString()])
+            ->get()
+            ->each(fn (DebtInstallment $p) => $p->setRelation('debt', $divida))
+            ->sortBy(fn (DebtInstallment $p) => abs($p->due_date->diffInDays($data)))
+            ->take(8)
+            ->values();
+    }
+
     public static function label(DebtInstallment $p): string
     {
         return $p->debt->name.', parcela '.$p->number.' de '.$p->debt->term.' (venc. '.$p->due_date->format('d/m/Y').', '.Money::format($p->amount).')';

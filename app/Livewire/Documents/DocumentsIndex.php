@@ -9,6 +9,7 @@ use App\Jobs\ProcessDocumentJob;
 use App\Livewire\Concerns\RequiresActiveProfile;
 use App\Models\BankAccount;
 use App\Models\CreditCard;
+use App\Models\DebtInstallment;
 use App\Models\DocumentUpload;
 use App\Models\ExpenseCategorizationRule;
 use App\Models\ExpenseCategory;
@@ -168,7 +169,7 @@ class DocumentsIndex extends Component
     /**
      * O que a linha tinha antes de a escolha da conta fixa mexer nela (baixa de uma regra que já existia): voltar atrás devolve isso.
      *
-     * @var array<int, array{pagamento: ?string, nota: ?string}>
+     * @var array<int, array{pagamento: ?string, nota: ?string, parcela: ?string, opcoes: ?array}>
      */
     public array $baixaAnteriorPorItem = [];
 
@@ -540,6 +541,13 @@ class DocumentsIndex extends Component
         $this->necessidadePorItem[$i] = $match['necessity']->value;
         $this->regraAplicadaPorItem[$i] = $match['rule']->pattern;
 
+        // Regra ligada a conta fixa de dívida: a baixa é da parcela, sugerida e confirmada na revisão como as outras.
+        if ($casaContaFixa && $match['debt_installments']->isNotEmpty()) {
+            $this->sugerirParcelaDeDivida($i, $match['debt_installments']);
+
+            return;
+        }
+
         $pagamento = $casaContaFixa ? $match['fixed_bill_payment'] : null;
 
         if ($pagamento === null) {
@@ -554,6 +562,22 @@ class DocumentsIndex extends Component
             $this->notaPorItem[$i] = 'Já dado baixa'.($pagamento->paid_at ? " em {$pagamento->paid_at->format('d/m')}" : '').' — não importa de novo.';
             $this->aceitos = array_values(array_diff($this->aceitos, [$i]));
         }
+    }
+
+    /**
+     * A linha vira o pagamento da parcela mais próxima (a primeira da lista), com as outras da mesma dívida para trocar.
+     *
+     * @param  \Illuminate\Support\Collection<int, \App\Models\DebtInstallment>  $parcelas  a mais próxima primeiro (DebtInstallmentMatcher::installmentsOf)
+     */
+    private function sugerirParcelaDeDivida(int $i, \Illuminate\Support\Collection $parcelas): void
+    {
+        $sugerida = $parcelas->first();
+
+        $this->parcelaDividaOpcoesPorItem[$i] = $parcelas->map(fn ($p) => [
+            'id' => $p->id, 'label' => DebtInstallmentMatcher::label($p), 'sugerida' => $p->id === $sugerida->id,
+        ])->all();
+        $this->parcelaDividaPorItem[$i] = $sugerida->id;
+        $this->notaPorItem[$i] = 'Vai dar baixa na parcela '.$sugerida->number.' de "'.$sugerida->debt->name.'" (venc. '.$sugerida->due_date->format('d/m').').';
     }
 
     private function preencherReceita(int $i, array $item, CarbonImmutable $data, CategorizationRuleMatcher $matcher, bool $casaContaFixa): void
@@ -710,7 +734,7 @@ class DocumentsIndex extends Component
             return;
         }
 
-        $conta = FixedBill::query()->active()->whereNull('debt_id')->find($id);
+        $conta = FixedBill::query()->active()->find($id);
 
         if ($conta === null) {
             $this->regraContaFixaPorItem[$i] = '';
@@ -718,10 +742,34 @@ class DocumentsIndex extends Component
             return;
         }
 
-        // Guarda o que a linha tinha (uma baixa de regra que já existia, uma nota): trocar ou tirar a conta devolve isso.
-        $this->baixaAnteriorPorItem[$i] = ['pagamento' => $this->fixedBillPaymentPorItem[$i] ?? null, 'nota' => $this->notaPorItem[$i] ?? null];
+        // Guarda o que a linha tinha (uma baixa de regra que já existia, uma parcela sugerida, uma nota): trocar ou tirar a conta devolve isso.
+        $this->baixaAnteriorPorItem[$i] = [
+            'pagamento' => $this->fixedBillPaymentPorItem[$i] ?? null,
+            'nota' => $this->notaPorItem[$i] ?? null,
+            'parcela' => ($this->parcelaDividaPorItem[$i] ?? '') !== '' ? $this->parcelaDividaPorItem[$i] : null,
+            'opcoes' => $this->parcelaDividaOpcoesPorItem[$i] ?? null,
+        ];
 
         $data = $this->parseItemDate($item['data'] ?? null);
+
+        // Conta fixa que espelha uma dívida: o dinheiro sai uma vez só, pela parcela. A linha vira o pagamento dela (sugerido, a pessoa confirma).
+        if ($conta->debt_id !== null) {
+            $parcelas = $data !== null ? app(DebtInstallmentMatcher::class)->installmentsOf($conta->debt_id, $data) : collect();
+
+            if ($parcelas->isEmpty()) {
+                $this->notaPorItem[$i] = "A conta fixa \"{$conta->name}\" é parcela de dívida e não tem parcela em aberto perto desta data: a regra a liga e as próximas importações dão baixa na parcela.";
+
+                return;
+            }
+
+            unset($this->fixedBillPaymentPorItem[$i]);
+            $this->sugerirParcelaDeDivida($i, $parcelas);
+            $this->faturaPorItem[$i] = '';
+            $this->transferenciaPorItem[$i] = false;
+
+            return;
+        }
+
         $pagamento = $data !== null ? app(CategorizationRuleMatcher::class)->closestFixedBillPayment($conta->id, $data) : null;
 
         if ($pagamento === null) {
@@ -766,9 +814,18 @@ class DocumentsIndex extends Component
         } else {
             unset($this->notaPorItem[$i]);
         }
+
+        // A parcela de dívida que o casamento tinha sugerido (ou nenhuma) volta, com as opções dela.
+        $this->parcelaDividaPorItem[$i] = $antes['parcela'] ?? '';
+
+        if ($antes['opcoes'] !== null) {
+            $this->parcelaDividaOpcoesPorItem[$i] = $antes['opcoes'];
+        } else {
+            unset($this->parcelaDividaOpcoesPorItem[$i]);
+        }
     }
 
-    /** A conta fixa escolhida para a regra do item, conferida de novo na hora de gravar (ativa, do perfil, que não seja de dívida). */
+    /** A conta fixa escolhida para a regra do item, conferida de novo na hora de gravar (ativa e do perfil; a de dívida vale, e a baixa é da parcela). */
     private function contaFixaDaRegra(int $i): ?string
     {
         $id = (string) ($this->regraContaFixaPorItem[$i] ?? '');
@@ -777,7 +834,7 @@ class DocumentsIndex extends Component
             return null;
         }
 
-        return FixedBill::query()->active()->whereNull('debt_id')->whereKey($id)->value('id');
+        return FixedBill::query()->active()->whereKey($id)->value('id');
     }
 
     private function limparContaFixaDaRegra(int $i): void
@@ -1047,7 +1104,8 @@ class DocumentsIndex extends Component
                 || ($this->estornoPorItem[$i] ?? false)
                 || ($this->faturaPorItem[$i] ?? '') !== ''
                 || ($this->transferenciaPorItem[$i] ?? false)
-                || ($this->fixedBillPaymentPorItem[$i] ?? null) !== null) {
+                || ($this->fixedBillPaymentPorItem[$i] ?? null) !== null
+                || ($this->parcelaDividaPorItem[$i] ?? '') !== '') {
                 continue;
             }
 
@@ -1477,10 +1535,16 @@ class DocumentsIndex extends Component
                     ? FixedBillPayment::query()->whereKey($this->fixedBillPaymentPorItem[$i])->first()?->due_date?->format('d/m')
                     : null;
 
+                $contaDeDivida = $contaFixaId !== null && FixedBill::query()->whereKey($contaFixaId)->whereNotNull('debt_id')->exists();
+                $parcela = $contaDeDivida && ($this->parcelaDividaPorItem[$i] ?? '') !== ''
+                    ? DebtInstallment::query()->whereKey($this->parcelaDividaPorItem[$i])->first()?->number
+                    : null;
+
                 $regras[] = [
                     'padrao' => trim($this->regraPatternPorItem[$i]),
                     'contaFixa' => $contaFixaId !== null ? FixedBill::query()->whereKey($contaFixaId)->value('name') : null,
                     'vencimento' => $vencimento,
+                    'parcela' => $parcela !== null ? (string) $parcela : null,
                 ];
             }
 
@@ -1526,9 +1590,9 @@ class DocumentsIndex extends Component
             'iaConfigurada' => filled(config('cerne.ai.api_key')),
             'bankAccounts' => BankAccount::query()->active()->orderBy('bank_name')->get(),
             'creditCards' => CreditCard::query()->active()->orderBy('card_name')->get(),
-            // Contas fixas que uma regra pode ligar: as de dívida ficam de fora (quem baixa essas é a parcela).
+            // Contas fixas que uma regra pode ligar, as de dívida também (nelas a baixa vai para a parcela, nunca para o vencimento).
             'contasFixas' => $this->revisando?->document_type === DocumentType::BankStatement
-                ? FixedBill::query()->active()->whereNull('debt_id')->orderBy('name')->get(['id', 'name'])
+                ? FixedBill::query()->active()->orderBy('name')->get(['id', 'name', 'debt_id'])
                 : collect(),
             'expenseCategories' => ExpenseCategory::query()->available()->get(),
             'expenseSubcategories' => ExpenseSubcategory::query()->available()->get(),

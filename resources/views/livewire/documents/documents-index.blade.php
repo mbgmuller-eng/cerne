@@ -490,11 +490,11 @@
                                                             <select wire:model.live="regraContaFixaPorItem.{{ $i }}" class="input w-44 py-1 text-xs" data-regra-conta-fixa>
                                                                 <option value="">Nenhuma, só categoriza</option>
                                                                 @foreach ($contasFixas as $contaFixa)
-                                                                    <option value="{{ $contaFixa->id }}">{{ $contaFixa->name }}</option>
+                                                                    <option value="{{ $contaFixa->id }}">{{ $contaFixa->name }}{{ $contaFixa->debt_id !== null ? ' (parcela da dívida)' : '' }}</option>
                                                                 @endforeach
                                                             </select>
                                                         </label>
-                                                        <span class="basis-full text-xs text-slate-400">Dá baixa neste lançamento no vencimento mais próximo da conta e, nas próximas importações com esse texto, nos seguintes.</span>
+                                                        <span class="basis-full text-xs text-slate-400">Dá baixa neste lançamento no vencimento mais próximo da conta e, nas próximas importações com esse texto, nos seguintes. Conta de dívida dá baixa na parcela.</span>
                                                     @endif
                                                 @endif
 

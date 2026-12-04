@@ -731,6 +731,7 @@ final class FormConsequence
 
         foreach (array_slice($regras, 0, 5) as $r) {
             $linhas[] = match (true) {
+                $r['contaFixa'] !== null && ($r['parcela'] ?? null) !== null => 'Regra "'.$r['padrao'].'": será criada (ou atualizada) e ligada à conta fixa "'.$r['contaFixa'].'", que é parcela de dívida. Esta linha dá baixa na parcela '.$r['parcela'].', e as próximas importações com esse texto também dão baixa na parcela.',
                 $r['contaFixa'] !== null && $r['vencimento'] !== null => 'Regra "'.$r['padrao'].'": será criada (ou atualizada) e ligada à conta fixa "'.$r['contaFixa'].'". Esta linha dá baixa no vencimento de '.$r['vencimento'].', e as próximas importações com esse texto também.',
                 $r['contaFixa'] !== null => 'Regra "'.$r['padrao'].'": será criada (ou atualizada) e ligada à conta fixa "'.$r['contaFixa'].'". Esta linha não tem vencimento em aberto por perto: só as próximas importações com esse texto dão baixa.',
                 default => 'Regra "'.$r['padrao'].'": será criada (ou atualizada) com a categoria escolhida, e as próximas importações com esse texto já vêm categorizadas.',

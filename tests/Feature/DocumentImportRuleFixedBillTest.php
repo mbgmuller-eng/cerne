@@ -108,21 +108,89 @@ class DocumentImportRuleFixedBillTest extends TestCase
             ->set('regraPatternPorItem.0', 'IMOBILIARIA SOL');
     }
 
-    public function test_a_lista_de_contas_fixas_aparece_junto_da_regra_e_nao_traz_conta_de_divida(): void
+    private function dividaDoCarro(): Debt
     {
-        // A dívida ganha a conta fixa dela sozinha (DebtFixedBillSync), e essa quem baixa é a parcela: não pode ser oferecida à regra.
-        app(\App\Services\DebtService::class)->create([
+        // A dívida ganha a conta fixa dela sozinha (DebtFixedBillSync): é um espelho das parcelas.
+        $divida = app(\App\Services\DebtService::class)->create([
             'kind' => 'loan', 'name' => 'Financiamento do carro', 'amortization' => 'fixed', 'installment_amount' => '650.00', 'term' => 3,
-            'first_due_date' => '2026-10-25', 'paid_before' => 0, 'category_id' => $this->categoria->id, 'subcategory_id' => $this->subcategoria->id,
+            'first_due_date' => '2026-09-25', 'paid_before' => 0, 'category_id' => $this->categoria->id, 'subcategory_id' => $this->subcategoria->id,
+            'bank_account_id' => $this->conta->id,
         ]);
         $this->assertSame(1, FixedBill::query()->whereNotNull('debt_id')->count());
 
-        $documento = $this->extrato([$this->linhaDoAluguel()]);
+        return $divida;
+    }
 
-        $this->preparar($documento)
+    private function linhaDoCarro(string $data = '2026-09-23'): array
+    {
+        return ['data' => $data, 'descricao' => 'DEB AUTOMATICO BANCO XYZ', 'valor' => '650.00', 'tipo' => 'despesa', 'categoria_sugerida' => null];
+    }
+
+    public function test_a_lista_de_contas_fixas_traz_tambem_a_conta_que_vem_de_divida(): void
+    {
+        $this->dividaDoCarro();
+
+        $this->preparar($this->extrato([$this->linhaDoAluguel()]))
             ->assertSee('Ligar à conta fixa')
             ->assertSee('Aluguel')
-            ->assertDontSee('Financiamento do carro');
+            ->assertSee('Financiamento do carro (parcela da dívida)');
+    }
+
+    public function test_escolher_a_conta_de_divida_sugere_a_parcela_e_o_dinheiro_sai_uma_vez_so(): void
+    {
+        $divida = $this->dividaDoCarro();
+        $contaDaDivida = FixedBill::query()->where('debt_id', $divida->id)->sole();
+        $parcela = $divida->installments()->orderBy('number')->first();
+
+        $componente = $this->preparar($this->extrato([$this->linhaDoCarro()]))->set('regraContaFixaPorItem.0', $contaDaDivida->id);
+
+        // A baixa vai para a parcela, nunca para o vencimento da conta fixa.
+        $this->assertSame($parcela->id, $componente->get('parcelaDividaPorItem')[0]);
+        $this->assertNull($componente->get('fixedBillPaymentPorItem')[0] ?? null);
+        $this->assertStringContainsString('Vai dar baixa na parcela 1 de "Financiamento do carro"', $componente->get('notaPorItem')[0]);
+        $componente->assertSee('é parcela de dívida');
+
+        $componente->call('confirmar')->assertHasNoErrors();
+
+        $this->assertSame($contaDaDivida->id, ExpenseCategorizationRule::query()->sole()->fixed_bill_id);
+        $this->assertNotNull($parcela->fresh()->expense_id);
+        $this->assertSame(1, ExpenseRecord::query()->where('amount', '650.00')->count());
+        $this->assertSame('4350.00', $this->conta->fresh()->current_balance);
+        // O vencimento da conta fixa acompanha a parcela, sem segunda despesa.
+        $this->assertSame(FixedBillPaymentStatus::Paid, FixedBillPayment::query()->where('debt_installment_id', $parcela->id)->sole()->status);
+    }
+
+    public function test_a_proxima_importacao_com_a_regra_ligada_a_divida_ja_sugere_a_parcela(): void
+    {
+        $divida = $this->dividaDoCarro();
+        $contaDaDivida = FixedBill::query()->where('debt_id', $divida->id)->sole();
+
+        $this->preparar($this->extrato([$this->linhaDoCarro()]))->set('regraContaFixaPorItem.0', $contaDaDivida->id)->call('confirmar');
+
+        $segunda = $divida->installments()->where('number', 2)->sole();
+        $componente = Livewire::test(DocumentsIndex::class)->call('revisar', $this->extrato([$this->linhaDoCarro('2026-10-24')])->id);
+
+        $this->assertSame($segunda->id, $componente->get('parcelaDividaPorItem')[0]);
+        $this->assertNull($componente->get('fixedBillPaymentPorItem')[0] ?? null);
+    }
+
+    public function test_conta_de_divida_sem_parcela_perto_so_liga_a_regra_e_tirar_a_conta_devolve_a_linha(): void
+    {
+        $divida = $this->dividaDoCarro();
+        $contaDaDivida = FixedBill::query()->where('debt_id', $divida->id)->sole();
+
+        // Linha de um ano antes: nenhuma parcela em aberto perto.
+        $componente = $this->preparar($this->extrato([$this->linhaDoCarro('2025-09-23')]))->set('regraContaFixaPorItem.0', $contaDaDivida->id);
+        $this->assertSame('', $componente->get('parcelaDividaPorItem')[0] ?? '');
+        $this->assertStringContainsString('não tem parcela em aberto perto desta data', $componente->get('notaPorItem')[0]);
+
+        // Com parcela perto, escolher e depois tirar devolve a linha ao que era (valor longe da parcela: o casamento automático não sugeria nada).
+        $linha = ['valor' => '300.00'] + $this->linhaDoCarro();
+        $outro = $this->preparar($this->extrato([$linha]))->set('regraContaFixaPorItem.0', $contaDaDivida->id);
+        $this->assertNotSame('', $outro->get('parcelaDividaPorItem')[0]);
+        $outro->set('regraContaFixaPorItem.0', '');
+        $this->assertSame('', $outro->get('parcelaDividaPorItem')[0]);
+        $this->assertArrayNotHasKey(0, $outro->get('notaPorItem'));
     }
 
     public function test_escolher_a_conta_fixa_da_baixa_na_linha_e_liga_a_regra(): void
