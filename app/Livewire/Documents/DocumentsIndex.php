@@ -93,6 +93,9 @@ class DocumentsIndex extends Component
     /** Nome de subcategoria nova, quando a existente não serve — mesmo caminho de CashFlowIndex::resolveSubcategoryId(). */
     public array $novaSubcategoriaPorItem = [];
 
+    /** Nome de categoria de receita nova, quando nenhuma das existentes serve (a receita não tem subcategoria). */
+    public array $novaCategoriaReceitaPorItem = [];
+
     public array $necessidadePorItem = [];
 
     /**
@@ -343,6 +346,7 @@ class DocumentsIndex extends Component
         $this->categoriaPorItem = [];
         $this->subcategoriaPorItem = [];
         $this->novaSubcategoriaPorItem = [];
+        $this->novaCategoriaReceitaPorItem = [];
         $this->necessidadePorItem = [];
         $this->estornoPorItem = [];
         $this->regraAplicadaPorItem = [];
@@ -624,7 +628,7 @@ class DocumentsIndex extends Component
     public function fecharRevisao(): void
     {
         $this->reset(
-            'revisandoId', 'aceitos', 'categoriaPorItem', 'subcategoriaPorItem', 'novaSubcategoriaPorItem',
+            'revisandoId', 'aceitos', 'categoriaPorItem', 'subcategoriaPorItem', 'novaSubcategoriaPorItem', 'novaCategoriaReceitaPorItem',
             'necessidadePorItem', 'estornoPorItem', 'regraAplicadaPorItem', 'fixedBillPaymentPorItem',
             'recurringIncomeOccurrencePorItem', 'parcelaDividaPorItem', 'parcelaDividaOpcoesPorItem', 'notaPorItem', 'duplicataPorItem',
             'criarRegraPorItem', 'regraPatternPorItem', 'regraValorExatoPorItem', 'regraContaFixaPorItem', 'baixaAnteriorPorItem',
@@ -1190,6 +1194,7 @@ class DocumentsIndex extends Component
         }
 
         $this->resolverNovasSubcategorias();
+        $this->resolverNovasCategoriasDeReceita();
 
         $documento = DocumentUpload::findOrFail($this->revisandoId);
         $itens = $documento->extractedItems();
@@ -1413,6 +1418,44 @@ class DocumentsIndex extends Component
 
         $this->subcategoriaPorItem[$i] = ExpenseSubcategory::createCustom($categoria, $novoNome)->id;
         $this->novaSubcategoriaPorItem[$i] = '';
+    }
+
+    /** Só linha de receita ganha categoria nova por aqui: o nome vem do navegador e a despesa tem o caminho da subcategoria. */
+    private function itemEhReceita(int $i): bool
+    {
+        return (($this->revisando?->extractedItems() ?? [])[$i]['tipo'] ?? null) === 'receita';
+    }
+
+    /** Cria a categoria de receita digitada (ou reaproveita a de mesmo nome) e a escolhe na linha. Devolve se criou algo. */
+    private function resolverCategoriaDeReceita(int $i): bool
+    {
+        $nome = trim($this->novaCategoriaReceitaPorItem[$i] ?? '');
+
+        if ($nome === '' || ! $this->itemEhReceita($i)) {
+            return false;
+        }
+
+        $this->categoriaPorItem[$i] = IncomeCategory::createCustom($nome)->id;
+        $this->novaCategoriaReceitaPorItem[$i] = '';
+
+        return true;
+    }
+
+    /** Antes do commit: o que foi digitado e ainda não saiu do campo vira categoria de verdade, só nas linhas que vão ser importadas. */
+    private function resolverNovasCategoriasDeReceita(): void
+    {
+        foreach ($this->aceitos as $i) {
+            $this->resolverCategoriaDeReceita((int) $i);
+        }
+    }
+
+    /**
+     * Cria a categoria de receita assim que a pessoa sai do campo (como a subcategoria da despesa): ela passa a valer nas outras linhas
+     * de receita da mesma revisão, que já a enxergam no seletor.
+     */
+    public function criarCategoriaReceitaAgora(int $i): void
+    {
+        $this->resolverCategoriaDeReceita($i);
     }
 
     public function descartar(string $id): void

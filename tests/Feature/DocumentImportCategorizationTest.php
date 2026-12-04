@@ -264,6 +264,81 @@ class DocumentImportCategorizationTest extends TestCase
             ->assertSee('Presentes');
     }
 
+    /** A receita não tem subcategoria: a pessoa cria a CATEGORIA na hora, e ela já vale para as outras receitas da revisão. */
+    public function test_criar_categoria_de_receita_ao_sair_do_campo_fica_disponivel_pras_outras_linhas(): void
+    {
+        [$perfil, $membro] = $this->criarPerfil();
+        $conta = BankAccount::factory()->for($perfil, 'profile')->for($membro, 'member')->create();
+
+        $documento = $this->criarExtrato($perfil, $membro, $conta, [
+            ['data' => '2026-09-10', 'descricao' => 'PIX ALUGUEL RECEBIDO 1', 'valor' => '900.00', 'tipo' => 'receita', 'categoria_sugerida' => null],
+            ['data' => '2026-09-12', 'descricao' => 'PIX ALUGUEL RECEBIDO 2', 'valor' => '300.00', 'tipo' => 'receita', 'categoria_sugerida' => null],
+        ]);
+
+        $component = Livewire::test(DocumentsIndex::class)
+            ->call('revisar', $documento->id)
+            ->set('novaCategoriaReceitaPorItem.0', 'Aluguel recebido')
+            ->call('criarCategoriaReceitaAgora', 0);
+
+        $categoria = IncomeCategory::where('name', 'Aluguel recebido')->sole();
+        self::assertSame($perfil->id, $categoria->profile_id);
+        self::assertFalse($categoria->is_default);
+        self::assertSame($categoria->id, $component->get('categoriaPorItem')[0]);
+        self::assertSame('', $component->get('novaCategoriaReceitaPorItem')[0]);
+
+        $component->assertSee('Aluguel recebido')->assertSeeHtml('data-nova-categoria-receita');
+
+        // A outra linha usa a que acabou de nascer, e o lançamento sai nela.
+        $component->set('categoriaPorItem.1', $categoria->id)->call('confirmar')->assertHasNoErrors();
+
+        self::assertSame(2, IncomeRecord::where('source_document_id', $documento->id)->where('category_id', $categoria->id)->count());
+    }
+
+    /** Digitou e confirmou sem sair do campo: a categoria nasce no confirmar, só para a linha que vai ser importada. */
+    public function test_categoria_de_receita_digitada_nasce_ao_confirmar_e_reaproveita_a_de_mesmo_nome(): void
+    {
+        [$perfil, $membro] = $this->criarPerfil();
+        $conta = BankAccount::factory()->for($perfil, 'profile')->for($membro, 'member')->create();
+        $existente = IncomeCategory::factory()->create(['name' => 'Salário', 'profile_id' => null]);
+
+        $documento = $this->criarExtrato($perfil, $membro, $conta, [
+            ['data' => '2026-09-10', 'descricao' => 'SALARIO EMPRESA', 'valor' => '5000.00', 'tipo' => 'receita', 'categoria_sugerida' => null],
+            ['data' => '2026-09-12', 'descricao' => 'RENDIMENTO', 'valor' => '12.00', 'tipo' => 'receita', 'categoria_sugerida' => null],
+        ]);
+
+        Livewire::test(DocumentsIndex::class)
+            ->call('revisar', $documento->id)
+            ->set('novaCategoriaReceitaPorItem.0', 'salário')
+            ->set('novaCategoriaReceitaPorItem.1', 'Rendimentos')
+            ->set('aceitos', [0])
+            ->call('confirmar')
+            ->assertHasNoErrors();
+
+        // "salário" é a categoria "Salário" que já existe: nada duplica. A linha não importada não cria categoria.
+        self::assertSame(1, IncomeCategory::whereRaw('LOWER(name) = ?', ['salário'])->count());
+        self::assertSame($existente->id, IncomeRecord::where('source_document_id', $documento->id)->sole()->category_id);
+        self::assertSame(0, IncomeCategory::where('name', 'Rendimentos')->count());
+    }
+
+    /** O nome digitado vem do navegador: só linha de receita ganha categoria por esse caminho. */
+    public function test_nome_de_categoria_de_receita_em_linha_de_despesa_e_ignorado(): void
+    {
+        [$perfil, $membro] = $this->criarPerfil();
+        $conta = BankAccount::factory()->for($perfil, 'profile')->for($membro, 'member')->create();
+
+        $documento = $this->criarExtrato($perfil, $membro, $conta, [
+            ['data' => '2026-09-10', 'descricao' => 'PAGAMENTO QUALQUER', 'valor' => '35.00', 'tipo' => 'despesa', 'categoria_sugerida' => null],
+        ]);
+
+        $component = Livewire::test(DocumentsIndex::class)
+            ->call('revisar', $documento->id)
+            ->set('novaCategoriaReceitaPorItem.0', 'Categoria indevida')
+            ->call('criarCategoriaReceitaAgora', 0);
+
+        self::assertSame(0, IncomeCategory::where('name', 'Categoria indevida')->count());
+        self::assertArrayNotHasKey(0, $component->get('categoriaPorItem'));
+    }
+
     /**
      * Motivado por um caso real: extrato de agosto reimportado num mês que
      * já tinha bastante coisa lançada — mesma conta, mesma data, mesmo

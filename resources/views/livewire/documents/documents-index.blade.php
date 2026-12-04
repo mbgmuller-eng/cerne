@@ -318,6 +318,18 @@
                                                         <option value="{{ $categoria->id }}">{{ $categoria->name }}</option>
                                                     @endforeach
                                                 </select>
+                                                @if ($ehReceita)
+                                                    <input
+                                                        type="text"
+                                                        maxlength="100"
+                                                        wire:model="novaCategoriaReceitaPorItem.{{ $i }}"
+                                                        wire:blur="criarCategoriaReceitaAgora({{ $i }})"
+                                                        wire:keydown.enter.prevent="criarCategoriaReceitaAgora({{ $i }})"
+                                                        placeholder="ou crie uma"
+                                                        class="input mt-1 w-full py-1 text-xs"
+                                                        data-nova-categoria-receita
+                                                    >
+                                                @endif
                                             @endunless
                                         </td>
                                         <td class="px-3 py-2">
