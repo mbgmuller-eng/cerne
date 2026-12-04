@@ -457,6 +457,13 @@
                     </div>
 
                     <div>
+                        <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">Ou crie uma categoria</label>
+                        <input type="text" wire:model.live.blur="incomeNewCategory" class="input mt-1.5" maxlength="100" placeholder="Ex.: Aluguel recebido" data-nova-categoria-receita>
+                        <p class="mt-1 text-xs text-slate-400">Se preencher, a nova categoria é criada e usada no lugar da lista ao lado.</p>
+                        @error('incomeNewCategory') <p class="mt-1 text-xs text-red-700 dark:text-red-400">{{ $message }}</p> @enderror
+                    </div>
+
+                    <div>
                         <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">Membro</label>
                         <select wire:model.live="incomeMemberId" class="select mt-1.5 w-full">
                             <option value="">Conjunta / não informado</option>

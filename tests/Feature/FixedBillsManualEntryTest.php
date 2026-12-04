@@ -66,6 +66,59 @@ class FixedBillsManualEntryTest extends TestCase
         self::assertTrue($receita->is_private);
     }
 
+    public function test_receita_recorrente_com_categoria_nova_cria_e_usa_a_categoria(): void
+    {
+        [$perfil] = $this->criarPerfil();
+
+        Livewire::test(FixedBillsIndex::class)
+            ->set('incomeName', 'Aluguel do apartamento')
+            ->set('incomeAmount', '2500.00')
+            ->set('incomeDueDay', '5')
+            ->set('incomeNewCategory', ' Aluguel recebido ')
+            ->call('saveIncome')
+            ->assertHasNoErrors()
+            ->assertSet('incomeNewCategory', '');
+
+        $categoria = IncomeCategory::withoutGlobalScopes()->where('name', 'Aluguel recebido')->sole();
+        self::assertSame($perfil->id, $categoria->profile_id);
+
+        $receita = RecurringIncome::withoutProfileScope()->where('name', 'Aluguel do apartamento')->sole();
+        self::assertSame($categoria->id, $receita->category_id);
+    }
+
+    public function test_editar_receita_recorrente_troca_para_categoria_nova_sem_duplicar_o_nome(): void
+    {
+        [$perfil] = $this->criarPerfil();
+        $antiga = IncomeCategory::factory()->create();
+        $receita = RecurringIncome::factory()->create([
+            'profile_id' => $perfil->id, 'member_id' => null, 'category_id' => $antiga->id,
+        ]);
+
+        $tela = Livewire::test(FixedBillsIndex::class)
+            ->call('editIncome', $receita->id)
+            ->set('incomeNewCategory', 'Pro-labore')
+            ->call('saveIncome')
+            ->assertHasNoErrors();
+
+        $nova = IncomeCategory::withoutGlobalScopes()->where('name', 'Pro-labore')->sole();
+        self::assertSame($nova->id, $receita->fresh()->category_id);
+
+        $tela->call('editIncome', $receita->id)->set('incomeNewCategory', 'pro-labore')->call('saveIncome')->assertHasNoErrors();
+        self::assertSame(1, IncomeCategory::withoutGlobalScopes()->whereRaw('LOWER(name) = ?', ['pro-labore'])->count());
+    }
+
+    public function test_receita_recorrente_sem_nenhuma_categoria_continua_pedindo_a_categoria(): void
+    {
+        $this->criarPerfil();
+
+        Livewire::test(FixedBillsIndex::class)
+            ->set('incomeName', 'Sem categoria')
+            ->set('incomeAmount', '100.00')
+            ->set('incomeDueDay', '5')
+            ->call('saveIncome')
+            ->assertHasErrors(['incomeCategoryId']);
+    }
+
     /** @return array{0: FinancialProfile, 1: ProfileMember} */
     private function criarPerfil(): array
     {

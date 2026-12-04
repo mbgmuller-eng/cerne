@@ -140,6 +140,9 @@ class FixedBillsIndex extends Component
 
     public string $incomeCategoryId = '';
 
+    // Nome de uma categoria de receita nova: se preenchido, vale no lugar da lista.
+    public string $incomeNewCategory = '';
+
     public string $incomeMemberId = '';
 
     public bool $incomeIsPrivate = false;
@@ -665,7 +668,8 @@ class FixedBillsIndex extends Component
             'incomeDueDay' => ['required_if:incomeRecurrence,monthly,annual', 'nullable', 'integer', 'between:1,31'],
             'incomeDueWeekday' => ['required_if:incomeRecurrence,weekly', 'nullable', 'integer', 'between:0,6'],
             'incomeDueMonth' => ['required_if:incomeRecurrence,annual', 'nullable', 'integer', 'between:1,12'],
-            'incomeCategoryId' => ['required'],
+            'incomeCategoryId' => trim($this->incomeNewCategory) === '' ? ['required'] : ['nullable'],
+            'incomeNewCategory' => ['nullable', 'string', 'max:100'],
             'incomeMemberId' => ['nullable'],
             'incomeBankAccountId' => ['nullable'],
             'incomeNotes' => ['nullable', 'string'],
@@ -681,9 +685,14 @@ class FixedBillsIndex extends Component
             'incomeDueWeekday' => 'dia da semana',
             'incomeDueMonth' => 'mês',
             'incomeCategoryId' => 'categoria',
+            'incomeNewCategory' => 'nova categoria',
         ]);
 
-        $categoria = IncomeCategory::query()->findOrFail($data['incomeCategoryId']);
+        // A categoria nova digitada vale no lugar da lista; o nome é reaproveitado se já existir.
+        $nova = trim($this->incomeNewCategory);
+        $categoria = $nova !== ''
+            ? IncomeCategory::createCustom($nova)
+            : IncomeCategory::query()->findOrFail($data['incomeCategoryId']);
         $memberId = $this->validarMembro($this->incomeMemberId);
         $conta = $this->incomeBankAccountId !== ''
             ? BankAccount::query()->findOrFail($this->incomeBankAccountId)
@@ -719,7 +728,7 @@ class FixedBillsIndex extends Component
         $this->reset(
             'incomeName', 'incomeAmount', 'incomeDueDay', 'incomeDueWeekday', 'incomeDueMonth',
             'incomeCategoryId', 'incomeMemberId', 'incomeIsPrivate', 'incomeBankAccountId',
-            'incomeIsVariable', 'incomeNotes', 'editingIncomeId',
+            'incomeIsVariable', 'incomeNotes', 'editingIncomeId', 'incomeNewCategory',
         );
         $this->incomeRecurrence = 'monthly';
         $this->resetErrorBag();
@@ -918,7 +927,9 @@ class FixedBillsIndex extends Component
         }
 
         $conta = $contas->firstWhere('id', $this->incomeBankAccountId);
-        $categoria = IncomeCategory::available()->get()->firstWhere('id', $this->incomeCategoryId)?->name ?? 'a categoria escolhida';
+        $categoria = trim($this->incomeNewCategory) !== ''
+            ? trim($this->incomeNewCategory)
+            : (IncomeCategory::available()->get()->firstWhere('id', $this->incomeCategoryId)?->name ?? 'a categoria escolhida');
         $linhas[] = FormConsequence::receiveIncome($conta?->displayName(), $this->incomeAmount, $this->incomeIsVariable, $categoria);
 
         return $linhas;
