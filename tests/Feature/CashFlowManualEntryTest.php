@@ -188,6 +188,67 @@ class CashFlowManualEntryTest extends TestCase
         self::assertSame('2000.00', $lancamento->amount);
     }
 
+    public function test_receita_com_categoria_nova_cria_a_categoria_do_perfil_e_usa_na_receita(): void
+    {
+        [$perfil] = $this->criarPerfil();
+
+        Livewire::test(CashFlowIndex::class)
+            ->set('incomeAmount', '1500.00')
+            ->set('incomeDate', '2026-08-05')
+            ->set('incomeNewCategory', '  Aluguel recebido ')
+            ->call('saveIncome')
+            ->assertHasNoErrors()
+            ->assertSet('incomeNewCategory', '');
+
+        $categoria = IncomeCategory::withoutGlobalScopes()->where('name', 'Aluguel recebido')->firstOrFail();
+        self::assertSame($perfil->id, $categoria->profile_id);
+        self::assertFalse((bool) $categoria->is_default);
+        self::assertTrue((bool) $categoria->is_active);
+
+        $lancamento = IncomeRecord::withoutProfileScope()->where('amount', '1500.00')->firstOrFail();
+        self::assertSame($categoria->id, $lancamento->category_id);
+    }
+
+    public function test_receita_sem_categoria_nenhuma_continua_pedindo_a_categoria(): void
+    {
+        $this->criarPerfil();
+
+        Livewire::test(CashFlowIndex::class)
+            ->set('incomeAmount', '100.00')
+            ->set('incomeDate', '2026-08-05')
+            ->call('saveIncome')
+            ->assertHasErrors(['incomeCategoryId']);
+
+        self::assertSame(0, IncomeRecord::withoutProfileScope()->count());
+    }
+
+    public function test_editar_receita_pode_criar_categoria_nova_e_reaproveita_o_nome_existente(): void
+    {
+        [$perfil] = $this->criarPerfil();
+        $antiga = IncomeCategory::create(['name' => 'Salário', 'is_default' => true, 'is_active' => true]);
+        $receita = IncomeRecord::factory()->create([
+            'profile_id' => $perfil->id, 'member_id' => null, 'category_id' => $antiga->id, 'amount' => '900.00', 'received_date' => '2026-08-05',
+        ]);
+
+        $teste = Livewire::test(CashFlowIndex::class)
+            ->call('editIncome', $receita->id)
+            ->set('incomeNewCategory', 'Dividendos de sócio')
+            ->call('saveIncome')
+            ->assertHasNoErrors();
+
+        $nova = IncomeCategory::withoutGlobalScopes()->where('name', 'Dividendos de sócio')->firstOrFail();
+        self::assertSame($nova->id, $receita->fresh()->category_id);
+
+        // Digitar o mesmo nome de novo (outra caixa) reaproveita, não duplica.
+        $teste->call('editIncome', $receita->id)
+            ->set('incomeNewCategory', 'dividendos de sócio')
+            ->call('saveIncome')
+            ->assertHasNoErrors();
+
+        self::assertSame(1, IncomeCategory::withoutGlobalScopes()->whereRaw('LOWER(name) = ?', ['dividendos de sócio'])->count());
+        self::assertSame($nova->id, $receita->fresh()->category_id);
+    }
+
     public function test_receita_marcada_oculta_grava_is_private(): void
     {
         [$perfil, $membro] = $this->criarPerfil();

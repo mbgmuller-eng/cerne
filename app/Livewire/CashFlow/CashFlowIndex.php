@@ -175,6 +175,9 @@ class CashFlowIndex extends Component
 
     public string $incomeCategoryId = '';
 
+    // Nome de uma categoria de receita nova: se preenchido, vale no lugar da lista.
+    public string $incomeNewCategory = '';
+
     public string $incomeMemberId = '';
 
     public bool $incomeIsPrivate = false;
@@ -1019,7 +1022,8 @@ class CashFlowIndex extends Component
             'incomeDescription' => ['nullable', 'string', 'max:255'],
             'incomeAmount' => ['required', 'numeric', 'gt:0'],
             'incomeDate' => ['required', 'date'],
-            'incomeCategoryId' => ['required'],
+            'incomeCategoryId' => trim($this->incomeNewCategory) === '' ? ['required'] : ['nullable'],
+            'incomeNewCategory' => ['nullable', 'string', 'max:100'],
             'incomeMemberId' => ['nullable'],
             'incomeBankAccountId' => ['nullable'],
             'incomeNotes' => ['nullable', 'string'],
@@ -1027,11 +1031,12 @@ class CashFlowIndex extends Component
             'incomeAmount' => 'valor',
             'incomeDate' => 'data',
             'incomeCategoryId' => 'categoria',
+            'incomeNewCategory' => 'nova categoria',
         ]);
 
-        $categoria = IncomeCategory::query()->findOrFail($data['incomeCategoryId']);
+        $categoria = $this->resolveIncomeCategory($data);
         $memberId = $this->validarMembro($this->incomeMemberId);
-        $conta = $this->incomeBankAccountId !== ''
+        $conta =$this->incomeBankAccountId !== ''
             ? BankAccount::query()->findOrFail($this->incomeBankAccountId)
             : null;
 
@@ -1061,7 +1066,8 @@ class CashFlowIndex extends Component
             'incomeDescription' => ['nullable', 'string', 'max:255'],
             'incomeAmount' => ['required', 'numeric', 'gt:0'],
             'incomeDate' => ['required', 'date'],
-            'incomeCategoryId' => ['required'],
+            'incomeCategoryId' => trim($this->incomeNewCategory) === '' ? ['required'] : ['nullable'],
+            'incomeNewCategory' => ['nullable', 'string', 'max:100'],
             'incomeMemberId' => ['nullable'],
             'incomeBankAccountId' => ['nullable'],
             'incomeNotes' => ['nullable', 'string'],
@@ -1069,10 +1075,11 @@ class CashFlowIndex extends Component
             'incomeAmount' => 'valor',
             'incomeDate' => 'data',
             'incomeCategoryId' => 'categoria',
+            'incomeNewCategory' => 'nova categoria',
         ]);
 
         $receita = IncomeRecord::query()->findOrFail($this->editingIncomeId);
-        $categoria = IncomeCategory::query()->findOrFail($data['incomeCategoryId']);
+        $categoria = $this->resolveIncomeCategory($data);
         $memberId = $this->validarMembro($this->incomeMemberId);
 
         DB::transaction(function () use ($receita, $data, $categoria, $memberId): void {
@@ -1112,11 +1119,24 @@ class CashFlowIndex extends Component
         $this->showIncomeForm = false;
     }
 
+    /**
+     * A categoria nova digitada vale no lugar da lista; o nome é reaproveitado se já existir
+     * (a tabela não tem índice único por nome, então a regra mora em createCustom).
+     */
+    private function resolveIncomeCategory(array $data): IncomeCategory
+    {
+        $nova = trim($this->incomeNewCategory);
+
+        return $nova !== ''
+            ? IncomeCategory::createCustom($nova)
+            : IncomeCategory::query()->findOrFail($data['incomeCategoryId']);
+    }
+
     private function resetIncomeForm(): void
     {
         $this->reset(
             'incomeDescription', 'incomeAmount', 'incomeCategoryId', 'incomeMemberId', 'incomeIsPrivate',
-            'incomeBankAccountId', 'incomeRecurring', 'incomeNotes', 'editingIncomeId',
+            'incomeBankAccountId', 'incomeRecurring', 'incomeNotes', 'editingIncomeId', 'incomeNewCategory',
         );
         $this->incomeDate = CarbonImmutable::now()->toDateString();
         $this->resetErrorBag();
