@@ -240,7 +240,7 @@ class CardPaymentFromStatementTest extends TestCase
         $conta = $this->conta('5000.00');
         $doc = $this->extrato($conta, [$this->linha()]);
 
-        Livewire::test(DocumentsIndex::class)->call('revisar', $doc->id)->call('confirmar')->assertHasNoErrors();
+        Livewire::test(DocumentsIndex::class)->call('revisar', $doc->id)->set('destinoConfere', true)->call('confirmar')->assertHasNoErrors();
 
         $fatura->refresh();
         self::assertSame(InvoiceStatus::Paid, $fatura->status);

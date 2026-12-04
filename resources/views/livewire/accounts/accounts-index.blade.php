@@ -404,11 +404,13 @@
                             @endif
                         </div>
 
-                        @if ($invoice)
-                            <div class="border-t border-slate-100 dark:border-white/10 px-5 py-3">
-                                <a href="{{ route('invoices.show', $invoice) }}" class="text-sm text-brand-800 dark:text-brand-300 hover:underline">
-                                    Ver fatura de {{ $invoice->competenceLabel() }} →
+                        @php $verFatura = $invoice ?? $latestInvoices->get($card->id); @endphp
+                        @if ($verFatura)
+                            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-slate-100 dark:border-white/10 px-5 py-3">
+                                <a href="{{ route('invoices.show', $verFatura) }}" class="text-sm text-brand-800 dark:text-brand-300 hover:underline" data-ver-fatura>
+                                    Ver fatura de {{ $verFatura->competenceLabel() }} →
                                 </a>
+                                <span class="text-xs text-slate-400">As anteriores e as futuras estão na própria fatura.</span>
                             </div>
                         @endif
                     </li>

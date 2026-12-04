@@ -61,7 +61,7 @@ class DocumentImportCategorizationTest extends TestCase
         self::assertStringContainsString('Diarista', $component->get('notaPorItem')[0]);
         self::assertContains(0, $component->get('aceitos'));
 
-        $component->call('confirmar')->assertHasNoErrors();
+        $component->set('destinoConfere', true)->call('confirmar')->assertHasNoErrors();
 
         // FixedBillService::pay() cria o lançamento sem source_document_id
         // (não conhece o conceito de documento — é o mesmo método usado
@@ -97,7 +97,7 @@ class DocumentImportCategorizationTest extends TestCase
         self::assertNotContains(0, $component->get('aceitos'));
 
         // A pessoa força a marcação mesmo com o aviso.
-        $component->set('aceitos', [0])->call('confirmar')->assertHasNoErrors();
+        $component->set('aceitos', [0])->set('destinoConfere', true)->call('confirmar')->assertHasNoErrors();
 
         // Vira despesa solta (pra manter o extrato completo), mas SEM
         // debitar de novo — o dinheiro já saiu quando a conta fixa foi paga.
@@ -130,7 +130,7 @@ class DocumentImportCategorizationTest extends TestCase
         Livewire::test(DocumentsIndex::class)
             ->call('revisar', $documento->id)
             ->assertSee('Categorizado pela regra "UBER"', false)
-            ->call('confirmar')
+            ->set('destinoConfere', true)->call('confirmar')
             ->assertHasNoErrors();
 
         $lancamento = ExpenseRecord::where('source_document_id', $documento->id)->sole();
@@ -172,7 +172,7 @@ class DocumentImportCategorizationTest extends TestCase
 
         Livewire::test(DocumentsIndex::class)
             ->call('revisar', $documento->id)
-            ->call('confirmar')
+            ->set('destinoConfere', true)->call('confirmar')
             ->assertHasErrors('confirmar');
 
         self::assertSame(0, ExpenseRecord::where('source_document_id', $documento->id)->count());
@@ -195,7 +195,7 @@ class DocumentImportCategorizationTest extends TestCase
             ->set('necessidadePorItem.0', 'essential')
             ->set('categoriaPorItem.0', $categoria->id)
             ->set('subcategoriaPorItem.0', $subcategoria->id)
-            ->call('confirmar')
+            ->set('destinoConfere', true)->call('confirmar')
             ->assertHasNoErrors();
 
         $lancamento = ExpenseRecord::where('source_document_id', $documento->id)->sole();
@@ -220,7 +220,7 @@ class DocumentImportCategorizationTest extends TestCase
             ->set('necessidadePorItem.0', 'essential')
             ->set('categoriaPorItem.0', $categoria->id)
             ->set('novaSubcategoriaPorItem.0', 'Subcategoria Nova')
-            ->call('confirmar')
+            ->set('destinoConfere', true)->call('confirmar')
             ->assertHasNoErrors();
 
         $lancamento = ExpenseRecord::where('source_document_id', $documento->id)->sole();
@@ -289,7 +289,7 @@ class DocumentImportCategorizationTest extends TestCase
         $component->assertSee('Aluguel recebido')->assertSeeHtml('data-nova-categoria-receita');
 
         // A outra linha usa a que acabou de nascer, e o lançamento sai nela.
-        $component->set('categoriaPorItem.1', $categoria->id)->call('confirmar')->assertHasNoErrors();
+        $component->set('categoriaPorItem.1', $categoria->id)->set('destinoConfere', true)->call('confirmar')->assertHasNoErrors();
 
         self::assertSame(2, IncomeRecord::where('source_document_id', $documento->id)->where('category_id', $categoria->id)->count());
     }
@@ -311,7 +311,7 @@ class DocumentImportCategorizationTest extends TestCase
             ->set('novaCategoriaReceitaPorItem.0', 'salário')
             ->set('novaCategoriaReceitaPorItem.1', 'Rendimentos')
             ->set('aceitos', [0])
-            ->call('confirmar')
+            ->set('destinoConfere', true)->call('confirmar')
             ->assertHasNoErrors();
 
         // "salário" é a categoria "Salário" que já existe: nada duplica. A linha não importada não cria categoria.
@@ -409,7 +409,7 @@ class DocumentImportCategorizationTest extends TestCase
             ->set('necessidadePorItem.0', 'essential')
             ->set('categoriaPorItem.0', $categoria->id)
             ->set('subcategoriaPorItem.0', $subcategoria->id)
-            ->call('confirmar')
+            ->set('destinoConfere', true)->call('confirmar')
             ->assertHasNoErrors();
 
         self::assertSame(2, ExpenseRecord::where('bank_account_id', $conta->id)->count());
@@ -463,7 +463,7 @@ class DocumentImportCategorizationTest extends TestCase
             ->set('criarRegraPorItem.0', true)
             ->set('regraPatternPorItem.0', 'PIX ENVIADO MARCELO')
             ->set('regraValorExatoPorItem.0', true)
-            ->call('confirmar')
+            ->set('destinoConfere', true)->call('confirmar')
             ->assertHasNoErrors();
 
         $regra = ExpenseCategorizationRule::sole();
@@ -492,7 +492,7 @@ class DocumentImportCategorizationTest extends TestCase
             ->set('subcategoriaPorItem.0', $subcategoria->id)
             ->set('criarRegraPorItem.0', true)
             ->set('regraPatternPorItem.0', 'UBER')
-            ->call('confirmar')
+            ->set('destinoConfere', true)->call('confirmar')
             ->assertHasNoErrors();
 
         self::assertNull(ExpenseCategorizationRule::sole()->amount);
@@ -517,7 +517,7 @@ class DocumentImportCategorizationTest extends TestCase
             ->set('subcategoriaPorItem.0', $subcategoria->id)
             ->set('criarRegraPorItem.0', true)
             ->set('regraPatternPorItem.0', '')
-            ->call('confirmar')
+            ->set('destinoConfere', true)->call('confirmar')
             ->assertHasErrors('confirmar');
 
         self::assertSame(0, ExpenseCategorizationRule::count());
@@ -547,7 +547,7 @@ class DocumentImportCategorizationTest extends TestCase
             ->set('subcategoriaPorItem.0', $subcategoriaNova->id)
             ->set('criarRegraPorItem.0', true)
             ->set('regraPatternPorItem.0', 'UBER')
-            ->call('confirmar')
+            ->set('destinoConfere', true)->call('confirmar')
             ->assertHasNoErrors();
 
         $regra = ExpenseCategorizationRule::sole();
@@ -570,7 +570,7 @@ class DocumentImportCategorizationTest extends TestCase
             ->set('criarRegraPorItem.0', true)
             ->set('regraPatternPorItem.0', 'REEMBOLSO')
             ->set('regraValorExatoPorItem.0', true)
-            ->call('confirmar')
+            ->set('destinoConfere', true)->call('confirmar')
             ->assertHasNoErrors();
 
         $regra = IncomeCategorizationRule::sole();

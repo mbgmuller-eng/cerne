@@ -3,12 +3,14 @@
 namespace App\Livewire\Documents;
 
 use App\Enums\DocumentType;
+use App\Enums\InvoiceStatus;
 use App\Enums\Necessity;
 use App\Enums\ProcessingStatus;
 use App\Jobs\ProcessDocumentJob;
 use App\Livewire\Concerns\RequiresActiveProfile;
 use App\Models\BankAccount;
 use App\Models\CreditCard;
+use App\Models\CreditCardInvoice;
 use App\Models\DebtInstallment;
 use App\Models\DocumentUpload;
 use App\Models\ExpenseCategorizationRule;
@@ -29,6 +31,7 @@ use App\Services\Extraction\InvoicePaymentMatcher;
 use App\Services\Extraction\OwnTransferMatcher;
 use App\Support\Extraction\CsvText;
 use App\Support\Forms\FormConsequence;
+use App\Support\Imports\ImportDestination;
 use App\Support\Money;
 use App\Support\ProfileContext;
 use Carbon\CarbonImmutable;
@@ -81,6 +84,12 @@ class DocumentsIndex extends Component
 
     /** Índices dos itens marcados para importar. */
     public array $aceitos = [];
+
+    /** Extrato e fatura: "Confere", a pessoa viu para onde a importação vai (período do extrato, fatura que recebe as compras). */
+    public bool $destinoConfere = false;
+
+    /** Fatura: importar mesmo a fatura de destino já estando paga (muda o total de uma fatura fechada). */
+    public bool $importarMesmoAssim = false;
 
     /**
      * Pré-preenchimento por regra de categorização (ver
@@ -387,6 +396,8 @@ class DocumentsIndex extends Component
         $this->grupoCategoria = [];
         $this->grupoNecessidade = [];
         $this->confirmandoExclusaoItem = null;
+        $this->destinoConfere = false;
+        $this->importarMesmoAssim = false;
 
         // Casamento com conta fixa (ver Parte B do plano) só faz sentido
         // pra extrato bancário — fatura de cartão não debita conta nenhuma
@@ -718,7 +729,7 @@ class DocumentsIndex extends Component
             'projetarPorItem', 'parcelaPrevistaPorItem', 'usarPrevistaPorItem',
             'criarRegraPorItem', 'regraPatternPorItem', 'regraValorExatoPorItem', 'regraContaFixaPorItem', 'baixaAnteriorPorItem',
             'contaPorItem', 'dicasPorItem', 'grupoCategoria', 'grupoNecessidade',
-            'confirmandoExclusaoItem',
+            'confirmandoExclusaoItem', 'destinoConfere', 'importarMesmoAssim',
         );
     }
 
@@ -1278,11 +1289,17 @@ class DocumentsIndex extends Component
             return;
         }
 
-        $this->resolverNovasSubcategorias();
-        $this->resolverNovasCategoriasDeReceita();
-
         $documento = DocumentUpload::findOrFail($this->revisandoId);
         $itens = $documento->extractedItems();
+
+        if (($erro = $this->erroDeDestino($documento, $itens, $prontos)) !== null) {
+            $this->addError('confirmar', $erro);
+
+            return;
+        }
+
+        $this->resolverNovasSubcategorias();
+        $this->resolverNovasCategoriasDeReceita();
 
         try {
             $criados = $commit->commit($documento, array_map('intval', $prontos), auth()->id(), [
@@ -1306,6 +1323,10 @@ class DocumentsIndex extends Component
             ]);
 
             $regrasCriadas = $this->criarRegrasMarcadas($itens, $prontos);
+
+            // A próxima rodada (itens que ficaram pendentes) confere o destino de novo.
+            $this->destinoConfere = false;
+            $this->importarMesmoAssim = false;
 
             $documento->refresh();
             // $this->revisando é computed property — Livewire memoiza o
@@ -1637,6 +1658,180 @@ class DocumentsIndex extends Component
             : DocumentUpload::find($this->revisandoId);
     }
 
+    /** @return list<int> as linhas selecionadas que já têm categorização completa (as que "Importar selecionados" grava agora) */
+    private function linhasProntas(array $itens): array
+    {
+        return array_values(array_filter(
+            array_map('intval', $this->aceitos),
+            fn (int $i) => isset($itens[$i]) && ! ($this->itensFaltandoCategoria[$i] ?? false),
+        ));
+    }
+
+    /**
+     * As faturas de destino de uma fatura de cartão (as que as linhas prontas alimentam), ou [] para qualquer outro tipo.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function alvosDaFatura(DocumentUpload $documento, array $itens, array $prontos): array
+    {
+        if ($documento->document_type !== DocumentType::CreditCardInvoice || $documento->credit_card_id === null) {
+            return [];
+        }
+
+        $cartao = CreditCard::query()->find($documento->credit_card_id);
+
+        return $cartao === null ? [] : ImportDestination::invoiceTargets($cartao, $itens, $prontos, $this->estornoPorItem);
+    }
+
+    /**
+     * Extrato e fatura só importam depois de a pessoa conferir para onde vai (o servidor confere de novo, não só a tela):
+     * fatura que vence em tal dia, ou o período do extrato. Fatura de destino já paga pede, além disso, o "importar mesmo
+     * assim": lançar nela muda o total de uma fatura que já foi paga.
+     */
+    private function erroDeDestino(DocumentUpload $documento, array $itens, array $prontos): ?string
+    {
+        if (! in_array($documento->document_type, [DocumentType::BankStatement, DocumentType::CreditCardInvoice], true)) {
+            return null;
+        }
+
+        if (! $this->destinoConfere) {
+            return 'Confirme o destino da importação: marque "Confere" acima do botão.';
+        }
+
+        foreach ($this->alvosDaFatura($documento, $itens, $prontos) as $alvo) {
+            if ($alvo['paid'] && ! $this->importarMesmoAssim) {
+                return 'A fatura que vence em '.$alvo['due']->format('d/m/Y').' já está paga. Marque "Importar mesmo assim" para lançar nela.';
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * O quadro "Confira antes de importar": o que será importado e para onde. Nulo fora de extrato e fatura, ou sem linha pronta.
+     *
+     * @return array{tipo: string, linhas: list<string>, avisos: list<string>, pagamentos: list<string>, bloqueios: list<string>, rotulo: string}|null
+     */
+    private function importDestination(?DocumentUpload $documento): ?array
+    {
+        if ($documento === null || ! in_array($documento->document_type, [DocumentType::BankStatement, DocumentType::CreditCardInvoice], true)) {
+            return null;
+        }
+
+        $itens = $documento->extractedItems();
+        $prontos = $this->linhasProntas($itens);
+
+        if ($prontos === []) {
+            return null;
+        }
+
+        if ($documento->document_type === DocumentType::CreditCardInvoice) {
+            $alvos = $this->alvosDaFatura($documento, $itens, $prontos);
+
+            if ($alvos === []) {
+                return null;
+            }
+
+            $cartao = CreditCard::query()->find($documento->credit_card_id);
+            $linhas = [];
+            $bloqueios = [];
+
+            foreach ($alvos as $k => $alvo) {
+                $situacao = $alvo['existing'] !== null
+                    ? 'hoje com '.ImportDestination::money($alvo['existing']->total_amount).' ('.mb_strtolower($alvo['existing']->status->label()).')'
+                    : 'ainda não existe e será criada';
+                $competencia = str_pad((string) $alvo['month'], 2, '0', STR_PAD_LEFT).'/'.$alvo['year'];
+
+                $linhas[] = ($k === 0 && count($alvos) === 1
+                    ? 'As '.$alvo['count'].' compras selecionadas'
+                    : $alvo['count'].' '.($alvo['count'] === 1 ? 'compra' : 'compras'))
+                    .' serão lançadas na fatura que vence em '.$alvo['due']->format('d/m/Y')
+                    .' (competência '.$competencia.', fecha em '.$alvo['closing']->format('d/m/Y').'), '.$situacao.'.';
+
+                if ($alvo['paid']) {
+                    $bloqueios[] = 'A fatura que vence em '.$alvo['due']->format('d/m/Y').' já está paga. Lançar nela muda o total de uma fatura fechada.';
+                }
+            }
+
+            return [
+                'tipo' => 'fatura',
+                'linhas' => ['Cartão '.$cartao?->displayName().'.', ...$linhas],
+                'avisos' => [],
+                'pagamentos' => [],
+                'bloqueios' => $bloqueios,
+                'rotulo' => 'Confere: é a fatura que vence em '.$alvos[0]['due']->format('d/m/Y'),
+            ];
+        }
+
+        $periodo = ImportDestination::statementPeriod($itens, $prontos);
+
+        if ($periodo === null) {
+            return null;
+        }
+
+        $conta = $documento->loadMissing('bankAccount')->bankAccount;
+        $de = $periodo['from']->format('d/m/Y');
+        $ate = $periodo['to']->format('d/m/Y');
+        $linhas = [
+            ($conta !== null ? 'Conta '.$conta->displayName().'. ' : '').'O extrato cobre '.$de.' a '.$ate.', com '.count($itens).' '.(count($itens) === 1 ? 'lançamento' : 'lançamentos')
+                .'; '.count($prontos).' '.(count($prontos) === 1 ? 'selecionado' : 'selecionados').' para importar agora.',
+        ];
+        $avisos = [];
+
+        if (count($periodo['months']) > 1) {
+            $partes = [];
+
+            foreach ($periodo['months'] as $anoMes => $n) {
+                $partes[] = ImportDestination::monthLabel($anoMes).' ('.$n.')';
+            }
+
+            $avisos[] = 'Lançamentos por mês: '.implode(', ', $partes).'. Cada lançamento entra no mês da própria data.';
+        }
+
+        // O pagamento de fatura que o extrato traz marca a fatura do cartão como paga (a baixa vai junto com a importação).
+        $ids = collect($prontos)->map(fn (int $i) => $this->faturaPorItem[$i] ?? '')->filter(fn ($id) => $id !== '' && $id !== 'sem')->unique()->values();
+        $faturas = $ids->isEmpty() ? collect() : CreditCardInvoice::query()->with('creditCard')->whereIn('id', $ids)->get()->keyBy('id');
+        $pagamentos = [];
+        $semFatura = 0;
+
+        foreach ($prontos as $i) {
+            $id = $this->faturaPorItem[$i] ?? '';
+
+            if ($id === '' || ($this->estornoPorItem[$i] ?? false) === true) {
+                continue;
+            }
+
+            if ($id === 'sem') {
+                $semFatura++;
+
+                continue;
+            }
+
+            $fatura = $faturas->get($id);
+
+            if ($fatura !== null && $fatura->status !== InvoiceStatus::Paid) {
+                $data = $this->parseItemDate($itens[$i]['data'] ?? null);
+                $pagamentos[] = 'O pagamento de '.ImportDestination::money($itens[$i]['valor'] ?? 0).($data !== null ? ' em '.$data->format('d/m') : '')
+                    .' marca como paga a fatura '.InvoicePaymentMatcher::label($fatura).'.';
+            }
+        }
+
+        if ($semFatura > 0) {
+            $pagamentos[] = $semFatura === 1
+                ? '1 pagamento de fatura sem fatura cadastrada: só o saldo da conta muda.'
+                : $semFatura.' pagamentos de fatura sem fatura cadastrada: só o saldo da conta muda.';
+        }
+
+        return [
+            'tipo' => 'extrato',
+            'linhas' => $linhas,
+            'avisos' => $avisos,
+            'pagamentos' => $pagamentos,
+            'bloqueios' => [],
+            'rotulo' => 'Confere: é o extrato de '.$de.' a '.$ate,
+        ];
+    }
+
     /**
      * O que "Importar selecionados" cria, contado pelo caminho de cada linha pronta (mesma ordem de decisão do DocumentCommitService::bankStatement).
      * Só extrato e fatura: os outros tipos têm revisão própria.
@@ -1742,6 +1937,7 @@ class DocumentsIndex extends Component
             'documents' => $this->documents,
             'revisando' => $this->revisando,
             'importConsequence' => $this->importConsequence($this->revisando),
+            'importDestino' => $this->importDestination($this->revisando),
             'tipos' => $this->tiposDisponiveis(),
             'iaConfigurada' => filled(config('cerne.ai.api_key')),
             'bankAccounts' => BankAccount::query()->active()->orderBy('bank_name')->get(),

@@ -569,6 +569,41 @@
                             </p>
                         @endif
                         <x-form-consequence :lines="$importConsequence" />
+
+                        @if ($importDestino)
+                            <div class="mt-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-slate-700 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-slate-200" data-confirmar-destino>
+                                <p class="font-medium text-sky-800 dark:text-sky-300">Confira antes de importar</p>
+                                @foreach ($importDestino['linhas'] as $linha)
+                                    <p class="mt-1">{{ $linha }}</p>
+                                @endforeach
+                                @foreach ($importDestino['avisos'] as $aviso)
+                                    <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ $aviso }}</p>
+                                @endforeach
+                                @foreach ($importDestino['pagamentos'] as $pagamento)
+                                    <p class="mt-1 text-xs font-medium text-emerald-700 dark:text-emerald-400" data-pagamento-de-fatura>{{ $pagamento }}</p>
+                                @endforeach
+
+                                @if ($importDestino['bloqueios'] !== [])
+                                    <div class="mt-2 rounded-lg bg-red-50 px-3 py-2 text-red-800 dark:bg-red-500/10 dark:text-red-300" data-fatura-paga>
+                                        @foreach ($importDestino['bloqueios'] as $bloqueio)
+                                            <p class="text-xs font-medium">{{ $bloqueio }}</p>
+                                        @endforeach
+                                        <label class="mt-1 flex items-center gap-2 text-xs">
+                                            <input type="checkbox" wire:model="importarMesmoAssim" data-importar-mesmo-assim>
+                                            Importar mesmo assim, em uma fatura já paga
+                                        </label>
+                                    </div>
+                                @endif
+
+                                <label class="mt-3 flex items-center gap-2 font-medium">
+                                    <input type="checkbox" wire:model="destinoConfere" data-destino-confere>
+                                    {{ $importDestino['rotulo'] }}
+                                </label>
+                                @error('confirmar')
+                                    <p class="mt-2 text-xs font-medium text-red-700 dark:text-red-400" data-erro-destino>{{ $message }}</p>
+                                @enderror
+                            </div>
+                        @endif
                     </div>
                     <div class="flex gap-2">
                         <button wire:click="descartar('{{ $revisando->id }}')" class="btn-secondary px-3 py-1.5 hover:text-red-700 dark:hover:text-red-400">

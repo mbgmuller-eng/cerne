@@ -503,6 +503,22 @@ class AccountsIndex extends Component
             ->map(fn (Collection $invoices) => $invoices->first());
     }
 
+    /**
+     * A fatura mais recente de cada cartão (paga ou não), para o link "Ver faturas" do cartão que não tem nada em aberto:
+     * de lá a pessoa navega para as anteriores e as futuras.
+     *
+     * @return Collection<string, CreditCardInvoice>
+     */
+    public function getLatestInvoicesProperty(): Collection
+    {
+        return CreditCardInvoice::query()
+            ->whereIn('credit_card_id', $this->cards->pluck('id'))
+            ->orderByDesc('due_date')
+            ->get()
+            ->groupBy('credit_card_id')
+            ->map(fn (Collection $invoices) => $invoices->first());
+    }
+
     /** Somatório das contas marcadas como parte do consolidado. */
     public function getTotalBalanceProperty(): string
     {
@@ -638,6 +654,7 @@ class AccountsIndex extends Component
             'cards' => $this->cards,
             'inactiveCards' => $this->inactiveCards,
             'currentInvoices' => $this->currentInvoices,
+            'latestInvoices' => $this->latestInvoices,
             'totalBalance' => $this->totalBalance,
             'totalCardDebt' => $this->totalCardDebt,
             'cardUsed' => $this->cardUsed(),

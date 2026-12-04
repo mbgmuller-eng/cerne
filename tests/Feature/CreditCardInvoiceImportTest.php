@@ -46,7 +46,7 @@ class CreditCardInvoiceImportTest extends TestCase
             ->set('necessidadePorItem.0', 'essential')
             ->set('categoriaPorItem.0', $categoria->id)
             ->set('subcategoriaPorItem.0', $subcategoria->id)
-            ->call('confirmar')
+            ->set('destinoConfere', true)->call('confirmar')
             ->assertHasNoErrors();
 
         $lancamento = ExpenseRecord::where('source_document_id', $documento->id)->sole();
@@ -81,7 +81,7 @@ class CreditCardInvoiceImportTest extends TestCase
             ->set('necessidadePorItem.0', 'essential')
             ->set('categoriaPorItem.0', $categoria->id)
             ->set('subcategoriaPorItem.0', $subcategoria->id)
-            ->call('confirmar')
+            ->set('destinoConfere', true)->call('confirmar')
             ->assertHasNoErrors();
 
         $estorno = ExpenseRecord::where('description', 'CREDITO PROV CONTESTACAO')->sole();
@@ -114,7 +114,7 @@ class CreditCardInvoiceImportTest extends TestCase
             ->set('necessidadePorItem.0', 'essential')
             ->set('categoriaPorItem.0', $categoria->id)
             ->set('subcategoriaPorItem.0', $subcategoria->id)
-            ->call('confirmar')
+            ->set('destinoConfere', true)->call('confirmar')
             ->assertHasNoErrors();
 
         $lancamento = ExpenseRecord::where('description', 'Ajuste')->sole();

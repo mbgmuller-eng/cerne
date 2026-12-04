@@ -150,7 +150,7 @@ class DocumentImportRuleFixedBillTest extends TestCase
         $this->assertStringContainsString('Vai dar baixa na parcela 1 de "Financiamento do carro"', $componente->get('notaPorItem')[0]);
         $componente->assertSee('é parcela de dívida');
 
-        $componente->call('confirmar')->assertHasNoErrors();
+        $componente->set('destinoConfere', true)->call('confirmar')->assertHasNoErrors();
 
         $this->assertSame($contaDaDivida->id, ExpenseCategorizationRule::query()->sole()->fixed_bill_id);
         $this->assertNotNull($parcela->fresh()->expense_id);
@@ -165,7 +165,7 @@ class DocumentImportRuleFixedBillTest extends TestCase
         $divida = $this->dividaDoCarro();
         $contaDaDivida = FixedBill::query()->where('debt_id', $divida->id)->sole();
 
-        $this->preparar($this->extrato([$this->linhaDoCarro()]))->set('regraContaFixaPorItem.0', $contaDaDivida->id)->call('confirmar');
+        $this->preparar($this->extrato([$this->linhaDoCarro()]))->set('regraContaFixaPorItem.0', $contaDaDivida->id)->set('destinoConfere', true)->call('confirmar');
 
         $segunda = $divida->installments()->where('number', 2)->sole();
         $componente = Livewire::test(DocumentsIndex::class)->call('revisar', $this->extrato([$this->linhaDoCarro('2026-10-24')])->id);
@@ -202,7 +202,7 @@ class DocumentImportRuleFixedBillTest extends TestCase
         $this->assertSame($this->vencimento->id, $componente->get('fixedBillPaymentPorItem')[0]);
         $this->assertStringContainsString('Vai dar baixa na conta fixa "Aluguel", venc. 25/09.', $componente->get('notaPorItem')[0]);
 
-        $componente->call('confirmar')->assertHasNoErrors();
+        $componente->set('destinoConfere', true)->call('confirmar')->assertHasNoErrors();
 
         $regra = ExpenseCategorizationRule::query()->sole();
         $this->assertSame('IMOBILIARIA SOL', $regra->pattern);
@@ -214,7 +214,7 @@ class DocumentImportRuleFixedBillTest extends TestCase
 
     public function test_a_proxima_importacao_com_o_mesmo_texto_ja_da_baixa_pela_regra_criada(): void
     {
-        $this->preparar($this->extrato([$this->linhaDoAluguel()]))->set('regraContaFixaPorItem.0', $this->aluguel->id)->call('confirmar');
+        $this->preparar($this->extrato([$this->linhaDoAluguel()]))->set('regraContaFixaPorItem.0', $this->aluguel->id)->set('destinoConfere', true)->call('confirmar');
 
         app(FixedBillService::class)->generateForMonth(2026, 10);
         $outubro = FixedBillPayment::query()->where('fixed_bill_id', $this->aluguel->id)->forPeriod(2026, 10)->sole();
@@ -234,7 +234,7 @@ class DocumentImportRuleFixedBillTest extends TestCase
 
         // A regra já casa e a linha vem com a baixa sugerida; criar a regra de novo, sem escolher conta, não desliga a conta fixa.
         $documento = $this->extrato([$this->linhaDoAluguel()]);
-        $this->preparar($documento)->call('confirmar')->assertHasNoErrors();
+        $this->preparar($documento)->set('destinoConfere', true)->call('confirmar')->assertHasNoErrors();
 
         $this->assertSame($this->aluguel->id, $existente->fresh()->fixed_bill_id);
         $this->assertSame(1, ExpenseCategorizationRule::query()->count());
@@ -295,7 +295,7 @@ class DocumentImportRuleFixedBillTest extends TestCase
         $this->assertNull($componente->get('fixedBillPaymentPorItem')[0] ?? null);
         $this->assertStringContainsString('não tem vencimento perto desta data', $componente->get('notaPorItem')[0]);
 
-        $componente->call('confirmar')->assertHasNoErrors();
+        $componente->set('destinoConfere', true)->call('confirmar')->assertHasNoErrors();
 
         $this->assertSame($this->aluguel->id, ExpenseCategorizationRule::query()->sole()->fixed_bill_id);
         $this->assertSame(1, ExpenseRecord::query()->count());
@@ -338,7 +338,7 @@ class DocumentImportRuleFixedBillTest extends TestCase
         $this->assertSame('', $componente->get('regraContaFixaPorItem')[0]);
         $this->assertNull($componente->get('fixedBillPaymentPorItem')[0] ?? null);
 
-        $componente->set('regraContaFixaPorItem.0', 'inventado')->call('confirmar')->assertHasNoErrors();
+        $componente->set('regraContaFixaPorItem.0', 'inventado')->set('destinoConfere', true)->call('confirmar')->assertHasNoErrors();
         $this->assertNull(ExpenseCategorizationRule::query()->sole()->fixed_bill_id);
     }
 

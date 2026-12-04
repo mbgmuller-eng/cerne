@@ -289,7 +289,7 @@ class OwnTransferFromStatementTest extends TestCase
         $itau = $this->conta('Itaú', '1000.00');
         $doc = $this->extrato($itau, [$this->linha(['valor' => '300.00']), $this->linha(['tipo' => 'receita', 'valor' => '50.00', 'descricao' => 'TED MARCELO MULLER'])]);
 
-        Livewire::test(DocumentsIndex::class)->call('revisar', $doc->id)->call('confirmar')->assertHasNoErrors();
+        Livewire::test(DocumentsIndex::class)->call('revisar', $doc->id)->set('destinoConfere', true)->call('confirmar')->assertHasNoErrors();
 
         self::assertSame('750.00', $itau->fresh()->current_balance); // 1000 - 300 + 50
         self::assertSame(0, ExpenseRecord::withoutProfileScope()->count());

@@ -114,7 +114,7 @@ class CreditCardInvoiceInstallmentProjectionTest extends TestCase
             ->assertSet('projetarPorItem.0', true)
             ->assertSet('projetarPorItem', [0 => true]);
 
-        $tela->call('confirmar')->assertHasNoErrors();
+        $tela->set('destinoConfere', true)->call('confirmar')->assertHasNoErrors();
 
         $atual = ExpenseRecord::query()->where('source_document_id', $documento->id)->where('installment_number', 3)->sole();
         $projetadas = ExpenseRecord::query()->where('projected_from_document_id', $documento->id)->orderBy('installment_number')->get();
@@ -155,7 +155,7 @@ class CreditCardInvoiceInstallmentProjectionTest extends TestCase
             $this->linha('2026-12-08', 'Padaria', '30.00'),
         ]);
 
-        $this->revisar($documento, [0, 1])->set('projetarPorItem.0', false)->call('confirmar')->assertHasNoErrors();
+        $this->revisar($documento, [0, 1])->set('projetarPorItem.0', false)->set('destinoConfere', true)->call('confirmar')->assertHasNoErrors();
 
         self::assertSame(2, ExpenseRecord::query()->where('source_document_id', $documento->id)->count());
         self::assertSame(0, ExpenseRecord::query()->whereNotNull('projected_from_document_id')->count());
@@ -168,7 +168,7 @@ class CreditCardInvoiceInstallmentProjectionTest extends TestCase
             $this->linha('2026-12-05', 'NETSHOES*TENIS 03/10', '89.90', 3, 10),
             $this->linha('2026-12-08', 'Padaria', '30.00'),
         ]);
-        $this->revisar($primeira, [0, 1])->call('confirmar')->assertHasNoErrors();
+        $this->revisar($primeira, [0, 1])->set('destinoConfere', true)->call('confirmar')->assertHasNoErrors();
 
         $prevista = ExpenseRecord::query()->where('projected_from_document_id', $primeira->id)->where('installment_number', 4)->sole();
         $antes = ExpenseRecord::query()->count();
@@ -189,7 +189,7 @@ class CreditCardInvoiceInstallmentProjectionTest extends TestCase
             ->assertNotSet('projetarPorItem.0', true);
 
         $tela->set('necessidadePorItem.1', 'essential')->set('categoriaPorItem.1', $this->categoria->id)->set('subcategoriaPorItem.1', $this->subcategoria->id)
-            ->call('confirmar')->assertHasNoErrors();
+            ->set('destinoConfere', true)->call('confirmar')->assertHasNoErrors();
 
         // Só a Farmácia é lançamento novo: a parcela 4 é a mesma linha, atualizada.
         self::assertSame($antes + 1, ExpenseRecord::query()->count());
@@ -213,7 +213,7 @@ class CreditCardInvoiceInstallmentProjectionTest extends TestCase
             $this->linha('2026-12-05', 'NETSHOES*TENIS 03/10', '89.90', 3, 10),
             $this->linha('2026-12-08', 'Padaria', '30.00'),
         ]);
-        $this->revisar($primeira, [0, 1])->call('confirmar');
+        $this->revisar($primeira, [0, 1])->set('destinoConfere', true)->call('confirmar');
 
         $segunda = $this->fatura([
             $this->linha('2027-01-05', 'OUTRA LOJA 04/10', '89.90', 4, 10),
@@ -221,7 +221,7 @@ class CreditCardInvoiceInstallmentProjectionTest extends TestCase
         ]);
         $antes = ExpenseRecord::query()->count();
 
-        $this->revisar($segunda, [0, 1])->set('usarPrevistaPorItem.0', false)->call('confirmar')->assertHasNoErrors();
+        $this->revisar($segunda, [0, 1])->set('usarPrevistaPorItem.0', false)->set('destinoConfere', true)->call('confirmar')->assertHasNoErrors();
 
         self::assertSame($antes + 2, ExpenseRecord::query()->count());
         self::assertSame(7, ExpenseRecord::query()->where('projected_from_document_id', $primeira->id)->count(), 'a prevista continua intacta');
@@ -245,7 +245,7 @@ class CreditCardInvoiceInstallmentProjectionTest extends TestCase
         $this->revisar($fatura, [0, 1])
             ->assertSet('parcelaPrevistaPorItem.0', $manual->id)
             ->assertNotSet('projetarPorItem.0', true)
-            ->call('confirmar')->assertHasNoErrors();
+            ->set('destinoConfere', true)->call('confirmar')->assertHasNoErrors();
 
         self::assertSame($fatura->id, $manual->fresh()->source_document_id);
         self::assertSame(10, ExpenseRecord::query()->where('installment_group_id', $grupo->id)->count(), 'nenhuma parcela a mais');
@@ -282,7 +282,7 @@ class CreditCardInvoiceInstallmentProjectionTest extends TestCase
             $this->linha('2026-12-12', 'Mercado', '120.00'),
         ]);
 
-        $this->revisar($documento, [0, 1, 2])->call('confirmar')->assertHasNoErrors();
+        $this->revisar($documento, [0, 1, 2])->set('destinoConfere', true)->call('confirmar')->assertHasNoErrors();
 
         $atual = ExpenseRecord::query()->where('source_document_id', $documento->id)->where('installment_number', 7)->sole();
         self::assertSame('2026-12', $atual->invoice->year.'-'.sprintf('%02d', $atual->invoice->month));
@@ -302,7 +302,7 @@ class CreditCardInvoiceInstallmentProjectionTest extends TestCase
         ]);
 
         $tela = $this->revisar($documento, [0, 1, 2])->assertSet('projetarPorItem', []);
-        $tela->call('confirmar')->assertHasNoErrors();
+        $tela->set('destinoConfere', true)->call('confirmar')->assertHasNoErrors();
 
         self::assertSame(3, ExpenseRecord::query()->count());
         self::assertSame(0, InstallmentGroup::query()->count());
@@ -319,7 +319,7 @@ class CreditCardInvoiceInstallmentProjectionTest extends TestCase
             $this->linha('2026-12-08', 'Padaria', '30.00'),
         ]);
 
-        $this->revisar($documento, [0, 1])->call('confirmar')->assertHasNoErrors();
+        $this->revisar($documento, [0, 1])->set('destinoConfere', true)->call('confirmar')->assertHasNoErrors();
 
         $projetadas = ExpenseRecord::query()->where('projected_from_document_id', $documento->id)->orderBy('installment_number')->get();
         self::assertSame([10], $projetadas->pluck('installment_number')->all());
@@ -334,8 +334,8 @@ class CreditCardInvoiceInstallmentProjectionTest extends TestCase
         ]);
 
         $tela = $this->revisar($documento, [0, 1]);
-        $tela->call('confirmar');
-        $tela->call('confirmar');
+        $tela->set('destinoConfere', true)->call('confirmar');
+        $tela->set('destinoConfere', true)->call('confirmar');
 
         self::assertSame(7, ExpenseRecord::query()->whereNotNull('projected_from_document_id')->count());
         self::assertSame(1, InstallmentGroup::query()->count());
@@ -350,7 +350,7 @@ class CreditCardInvoiceInstallmentProjectionTest extends TestCase
             $this->linha('2026-12-08', 'Padaria', '30.00'),
         ]);
 
-        $this->revisar($documento, [0, 1])->call('confirmar')->assertHasNoErrors();
+        $this->revisar($documento, [0, 1])->set('destinoConfere', true)->call('confirmar')->assertHasNoErrors();
 
         $projetadas = ExpenseRecord::query()->where('projected_from_document_id', $documento->id)->get();
         self::assertCount(7, $projetadas);
@@ -378,7 +378,7 @@ class CreditCardInvoiceInstallmentProjectionTest extends TestCase
 
         $tela = $this->revisar($documento, [0, 1])->assertNotSet('usarPrevistaPorItem.0', true);
         // Mesmo forçando o id de outro perfil, o servidor não toma o lançamento.
-        $tela->set('parcelaPrevistaPorItem.0', $alheia->id)->set('usarPrevistaPorItem.0', true)->call('confirmar')->assertHasNoErrors();
+        $tela->set('parcelaPrevistaPorItem.0', $alheia->id)->set('usarPrevistaPorItem.0', true)->set('destinoConfere', true)->call('confirmar')->assertHasNoErrors();
 
         self::assertNull(ExpenseRecord::withoutProfileScope()->find($alheia->id)->source_document_id);
         self::assertSame('89.90', ExpenseRecord::withoutProfileScope()->find($alheia->id)->amount);
@@ -407,7 +407,7 @@ class CreditCardInvoiceInstallmentProjectionTest extends TestCase
             $this->linha('2026-12-05', 'NETSHOES*TENIS 03/10', '89.90', 3, 10),
             $this->linha('2026-12-08', 'Padaria', '30.00'),
         ]);
-        $this->revisar($primeira, [0, 1])->call('confirmar');
+        $this->revisar($primeira, [0, 1])->set('destinoConfere', true)->call('confirmar');
 
         $segunda = $this->fatura([
             $this->linha('2027-01-05', 'NETSHOES*TENIS 04/10', '89.90', 4, 10),

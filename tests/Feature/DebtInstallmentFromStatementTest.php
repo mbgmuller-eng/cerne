@@ -207,7 +207,7 @@ class DebtInstallmentFromStatementTest extends TestCase
         $conta = $this->conta('5000.00');
         $doc = $this->extrato($conta, [$this->linha()]);
 
-        Livewire::test(DocumentsIndex::class)->call('revisar', $doc->id)->call('confirmar')->assertHasNoErrors();
+        Livewire::test(DocumentsIndex::class)->call('revisar', $doc->id)->set('destinoConfere', true)->call('confirmar')->assertHasNoErrors();
 
         $parcela = $divida->installments()->first()->fresh();
         self::assertSame(DebtInstallmentStatus::Paid, $parcela->status);
@@ -227,7 +227,7 @@ class DebtInstallmentFromStatementTest extends TestCase
         $divida = $this->emprestimo();
         $doc = $this->extrato($this->conta(), [$this->linha(['valor' => '660.00'])]);
 
-        Livewire::test(DocumentsIndex::class)->call('revisar', $doc->id)->call('confirmar');
+        Livewire::test(DocumentsIndex::class)->call('revisar', $doc->id)->set('destinoConfere', true)->call('confirmar');
 
         $parcela = $divida->installments()->first()->fresh();
         self::assertSame('660.00', (string) $parcela->paid_amount);
@@ -242,7 +242,7 @@ class DebtInstallmentFromStatementTest extends TestCase
 
         app(DebtService::class)->pay($divida->installments[0], CarbonImmutable::parse('2026-10-15'));
         $tela->set('categoriaPorItem.0', ExpenseCategory::available()->where('name', 'Financeiros')->firstOrFail()->id)->set('necessidadePorItem.0', 'essential')
-            ->call('confirmar');
+            ->set('destinoConfere', true)->call('confirmar');
 
         self::assertSame(2, ExpenseRecord::query()->count(), 'a da baixa anterior e a linha comum');
         self::assertSame(1, DebtInstallment::query()->whereNotNull('expense_id')->count());
@@ -253,7 +253,7 @@ class DebtInstallmentFromStatementTest extends TestCase
         $divida = $this->emprestimo();
         $doc = $this->extrato($this->conta(), [$this->linha()]);
 
-        Livewire::test(DocumentsIndex::class)->call('revisar', $doc->id)->set('estornoPorItem.0', true)->call('confirmar');
+        Livewire::test(DocumentsIndex::class)->call('revisar', $doc->id)->set('estornoPorItem.0', true)->set('destinoConfere', true)->call('confirmar');
 
         self::assertSame(DebtInstallmentStatus::Open, $divida->installments()->first()->fresh()->status);
     }

@@ -864,6 +864,15 @@ A fatura só traz a parcela do mês ("NETSHOES 03/10"); as que faltam já são d
 - **`expense_records.projected_from_document_id`** (sem chave estrangeira, de propósito) marca a parcela criada de antemão; some quando a fatura do banco a traz. Compra cujas parcelas seguintes já estão lançadas (`alreadyRegistered`) não é projetada de novo.
 - **Ainda não feito**: aviso/ação para a parcela projetada que nunca veio na fatura (compra cancelada); hoje ela segue lançada até a pessoa apagá-la ou cancelar as restantes da compra.
 
+### Confirmar o destino da importação e navegar entre as faturas
+
+Decisões do dono em 2026-12-04. Teste: `ImportDestinationConfirmationTest`, `InvoiceNavigationTest`.
+
+- **Extrato e fatura só importam depois do "Confere"** (`DocumentsIndex::destinoConfere`, obrigatório, conferido NO SERVIDOR em `erroDeDestino`, não só na tela; volta a desmarcado a cada rodada). O quadro "Confira antes de importar" (`importDestination`, `App\Support\Imports\ImportDestination`) diz, na fatura, em qual fatura as compras vão cair (vence em dd/mm/aaaa, competência, fechamento, total de hoje ou "ainda não existe"; a conta é a MESMA do `DocumentCommitService`, `InvoiceInstallmentProjector::competenceOf`) e, no extrato, o período lido, os lançamentos por mês e os pagamentos de fatura que ele baixa. **Teste de importação que chama `confirmar` de extrato ou fatura precisa de `->set('destinoConfere', true)`.**
+- **Fatura de destino já PAGA bloqueia** até a pessoa marcar "Importar mesmo assim" (`importarMesmoAssim`): lançar nela muda o total de uma fatura fechada (o total é refeito pela soma dos lançamentos). Fatura em aberto ou fechada não bloqueia.
+- **Pagamento de fatura no extrato já baixa a fatura sozinho** (sugerido e marcado na revisão, `InvoicePaymentMatcher` + `InvoiceService::payFromStatement`, regra 5: a pessoa confirma ao importar). O quadro agora o mostra por linha ("marca como paga a fatura ...") ou diz que, sem fatura cadastrada, só o saldo muda.
+- **Tela da fatura** (`InvoiceShow`): setas ‹ › e faixa com todas as faturas do MESMO cartão (anteriores, em aberto e futuras; só as que o escopo do perfil deixa ver), cada uma com total e situação. **"Futura" = em aberto de um ciclo depois do que recebe compras hoje** (`InvoiceShow::isFuture`, `CreditCard::billingPeriodFor(hoje)`): só leitura, diz quando fecha e nunca oferece pagar (já não se paga fatura aberta). A tela agora LISTA as compras da fatura (antes era um texto de "quando o fluxo de caixa entrar"). O cartão sem nada em aberto aponta para a última fatura (`AccountsIndex::getLatestInvoicesProperty`).
+
 ### Conta fixa paga pelo extrato (casamento na importação e "Conciliar")
 
 Duas formas de a ocorrência de uma conta fixa virar PAGA a partir do extrato, ambas só com a confirmação da pessoa (regra 5). Testes: `CategorizationRuleMatcherTest`, `FixedBillReconciliationTest`. Regras:

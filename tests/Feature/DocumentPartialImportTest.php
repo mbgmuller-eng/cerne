@@ -45,7 +45,7 @@ class DocumentPartialImportTest extends TestCase
             ->set('necessidadePorItem.0', 'essential')
             ->set('categoriaPorItem.0', $categoria->id)
             ->set('subcategoriaPorItem.0', $subcategoria->id)
-            ->call('confirmar')
+            ->set('destinoConfere', true)->call('confirmar')
             ->assertHasNoErrors()
             ->assertSet('revisandoId', $documento->id) // painel continua aberto
             // $revisando é computed property (memoizada por request pelo
@@ -81,7 +81,7 @@ class DocumentPartialImportTest extends TestCase
             ->set('necessidadePorItem.0', 'essential')
             ->set('categoriaPorItem.0', $categoria->id)
             ->set('subcategoriaPorItem.0', $subcategoria->id)
-            ->call('confirmar');
+            ->set('destinoConfere', true)->call('confirmar');
 
         $component = Livewire::test(DocumentsIndex::class)->call('revisar', $documento->id);
 
@@ -105,14 +105,14 @@ class DocumentPartialImportTest extends TestCase
             ->set('necessidadePorItem.0', 'essential')
             ->set('categoriaPorItem.0', $categoria->id)
             ->set('subcategoriaPorItem.0', $subcategoria->id)
-            ->call('confirmar');
+            ->set('destinoConfere', true)->call('confirmar');
 
         Livewire::test(DocumentsIndex::class)
             ->call('revisar', $documento->id)
             ->set('necessidadePorItem.1', 'discretionary')
             ->set('categoriaPorItem.1', $categoria->id)
             ->set('subcategoriaPorItem.1', $subcategoria->id)
-            ->call('confirmar')
+            ->set('destinoConfere', true)->call('confirmar')
             ->assertHasNoErrors()
             ->assertSet('revisandoId', null); // agora fechou
 
@@ -164,7 +164,7 @@ class DocumentPartialImportTest extends TestCase
             ->set('necessidadePorItem.0', 'essential')
             ->set('categoriaPorItem.0', $categoria->id)
             ->set('subcategoriaPorItem.0', $subcategoria->id)
-            ->call('confirmar');
+            ->set('destinoConfere', true)->call('confirmar');
 
         Livewire::test(DocumentsIndex::class)
             ->call('revisar', $documento->id)
@@ -206,7 +206,7 @@ class DocumentPartialImportTest extends TestCase
 
         Livewire::test(DocumentsIndex::class)
             ->call('revisar', $documento->id)
-            ->call('confirmar')
+            ->set('destinoConfere', true)->call('confirmar')
             ->assertHasErrors('confirmar')
             ->assertSet('revisandoId', $documento->id);
 
@@ -235,7 +235,7 @@ class DocumentPartialImportTest extends TestCase
             ->set('necessidadePorItem.1', 'discretionary')
             ->set('categoriaPorItem.1', $categoria->id)
             ->set('subcategoriaPorItem.1', $subcategoria->id)
-            ->call('confirmar')
+            ->set('destinoConfere', true)->call('confirmar')
             ->assertHasNoErrors()
             ->assertSet('revisandoId', null);
 
