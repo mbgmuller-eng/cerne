@@ -460,6 +460,19 @@
                                                 </div>
                                             @endif
 
+                                            {{-- Compra parcelada na fatura de cartão: atualizar a parcela já lançada, ou projetar as que faltam. --}}
+                                            @if (($parcelaPrevistaPorItem[$i] ?? '') !== '')
+                                                <label class="mt-1.5 flex items-start gap-1.5 text-slate-600 dark:text-slate-300" data-atualizar-parcela>
+                                                    <input type="checkbox" wire:model.live="usarPrevistaPorItem.{{ $i }}" class="mt-0.5 rounded border-slate-300 dark:border-slate-600 text-brand-700 dark:text-brand-400 focus:ring-brand-500">
+                                                    <span>Atualizar a parcela já lançada em vez de criar outra<span class="block text-slate-400">Desmarque se for outra compra com o mesmo valor.</span></span>
+                                                </label>
+                                            @elseif (array_key_exists($i, $projetarPorItem))
+                                                <label class="mt-1.5 flex items-start gap-1.5 text-slate-600 dark:text-slate-300" data-projetar-parcelas>
+                                                    <input type="checkbox" wire:model.live="projetarPorItem.{{ $i }}" class="mt-0.5 rounded border-slate-300 dark:border-slate-600 text-brand-700 dark:text-brand-400 focus:ring-brand-500">
+                                                    <span>Lançar as {{ ($item['parcela_total'] ?? 0) - ($item['parcela_atual'] ?? 0) }} parcelas que faltam nas próximas faturas<span class="block text-slate-400">É dívida que você já tem: entram como lançamentos comuns, de {{ \App\Support\Money::format($item['valor'] ?? 0) }} cada, e a parcela é atualizada quando a fatura do mês chegar.</span></span>
+                                                </label>
+                                            @endif
+
                                             <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
                                                 @unless ($ehReceita || $ehFatura || $ehTransferencia)
                                                     <label class="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">

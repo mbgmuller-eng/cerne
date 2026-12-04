@@ -42,6 +42,7 @@ class DocumentCommitService
         private readonly RecurringIncomeService $recurringIncomeService,
         private readonly InvoiceService $invoiceService,
         private readonly DebtService $debtService,
+        private readonly InvoiceInstallmentProjector $projector,
     ) {}
 
     /**
@@ -343,6 +344,8 @@ class DocumentCommitService
         $criados = 0;
         $cartao = $documento->credit_card_id !== null ? CreditCard::find($documento->credit_card_id) : null;
         $faturasAfetadas = [];
+        // A fatura que o documento traz, para as parcelas de compras antigas (a data delas é a da compra original) caírem nela.
+        $ancora = $cartao !== null ? $this->projector->anchor($cartao, $documento->extractedItems()) : null;
 
         foreach ($itens as $i => $item) {
             $data = $this->parseDate($item['data'] ?? null);
@@ -361,26 +364,87 @@ class DocumentCommitService
             $estorno = ($overrides['estorno'][$i] ?? false) === true;
             $valorComSinal = $estorno ? '-'.$magnitude : $magnitude;
 
-            $fatura = $cartao !== null ? $this->invoiceService->invoiceForPurchase($cartao, $data) : null;
+            $parcela = $estorno ? null : InvoiceInstallmentProjector::parcelaDe($item);
+            $competencia = $cartao !== null ? $this->projector->competenceOf($cartao, $data, $parcela, $ancora) : null;
+            $fatura = $cartao !== null ? $this->invoiceService->ensureInvoice($cartao, $competencia[0], $competencia[1]) : null;
 
             if ($fatura !== null) {
                 $faturasAfetadas[$fatura->id] = $fatura;
+            }
+
+            $necessidade = $estorno ? null : (isset($overrides['necessidade'][$i]) && $overrides['necessidade'][$i] !== ''
+                ? Necessity::from($overrides['necessidade'][$i])
+                : Necessity::Essential);
+            $categoriaId = $estorno ? null : $this->overrideOr($overrides, 'categoria', $i, fn () => $this->expenseCategory($item['categoria_sugerida'] ?? null));
+            $subcategoriaId = $estorno ? null : $this->overrideOrNull($overrides, 'subcategoria', $i);
+
+            // A parcela já lançada (projetada por uma fatura anterior ou cadastrada como compra parcelada): a linha da fatura a
+            // atualiza com o que o banco cobrou, em vez de criar outra e contar a compra duas vezes.
+            $prevista = $parcela !== null && $cartao !== null && $fatura !== null
+                ? $this->claimExisting($overrides['parcelaPrevista'][$i] ?? '', $cartao, $parcela)
+                : null;
+
+            if ($prevista !== null) {
+                $faturaAntiga = $prevista->credit_card_invoice_id;
+
+                $prevista->update([
+                    'description' => $item['descricao'] ?? $prevista->description,
+                    'amount' => $valorComSinal,
+                    'expense_date' => $data,
+                    'credit_card_invoice_id' => $fatura->id,
+                    'necessity' => $necessidade ?? $prevista->necessity,
+                    'category_id' => $categoriaId ?? $prevista->category_id,
+                    'subcategory_id' => $subcategoriaId ?? $prevista->subcategory_id,
+                    'source_document_id' => $documento->id,
+                    'projected_from_document_id' => null,
+                ]);
+
+                if ($faturaAntiga !== null && $faturaAntiga !== $fatura->id && ($antiga = CreditCardInvoice::find($faturaAntiga)) !== null) {
+                    $faturasAfetadas[$antiga->id] = $antiga;
+                }
+
+                $criados++;
+
+                continue;
+            }
+
+            $grupoId = null;
+
+            // Projeta as parcelas que faltam nas próximas faturas (a pessoa deixou marcado na revisão).
+            if ($parcela !== null && $cartao !== null && ($overrides['projetar'][$i] ?? false) === true) {
+                $plano = $this->projector->plan($cartao, $data, $competencia, $parcela, $valorComSinal);
+
+                if ($plano !== []) {
+                    $projecao = $this->projector->project($cartao, $documento->id, $item['descricao'] ?? 'Importado', $data, $parcela, $plano, $valorComSinal, [
+                        'member_id' => $documento->member_id,
+                        'is_private' => $this->hiddenFromPartner($documento->member_id, null, $cartao),
+                        'necessity' => $necessidade,
+                        'category_id' => $categoriaId,
+                        'subcategory_id' => $subcategoriaId,
+                        'created_by_user_id' => $userId,
+                    ]);
+
+                    $grupoId = $projecao['group']->id;
+
+                    foreach ($projecao['faturas'] as $futura) {
+                        $faturasAfetadas[$futura->id] = $futura;
+                    }
+                }
             }
 
             ExpenseRecord::create([
                 'member_id' => $documento->member_id,
                 'is_private' => $this->hiddenFromPartner($documento->member_id, null, $cartao),
                 'description' => $item['descricao'] ?? 'Importado',
-                'necessity' => $estorno ? null : (isset($overrides['necessidade'][$i]) && $overrides['necessidade'][$i] !== ''
-                    ? Necessity::from($overrides['necessidade'][$i])
-                    : Necessity::Essential),
+                'necessity' => $necessidade,
                 'is_refund' => $estorno,
-                'category_id' => $estorno ? null : $this->overrideOr($overrides, 'categoria', $i, fn () => $this->expenseCategory($item['categoria_sugerida'] ?? null)),
-                'subcategory_id' => $estorno ? null : $this->overrideOrNull($overrides, 'subcategoria', $i),
+                'category_id' => $categoriaId,
+                'subcategory_id' => $subcategoriaId,
                 'amount' => $valorComSinal,
                 'expense_date' => $data,
                 'credit_card_id' => $cartao?->id,
                 'credit_card_invoice_id' => $fatura?->id,
+                'installment_group_id' => $grupoId,
                 'installment_number' => $estorno ? null : ($item['parcela_atual'] ?? null),
                 'source_document_id' => $documento->id,
                 'created_by_user_id' => $userId,
@@ -394,6 +458,31 @@ class DocumentCommitService
         }
 
         return $criados;
+    }
+
+    /**
+     * O lançamento que a linha da fatura vai atualizar, conferido de novo na hora de gravar (o id vem da revisão): do mesmo cartão,
+     * ainda sem linha de fatura, na mesma parcela da mesma compra. Travado na leitura: duas revisões abertas não tomam o mesmo.
+     *
+     * @param  array{0: int, 1: int}  $parcela
+     */
+    private function claimExisting(string $id, CreditCard $cartao, array $parcela): ?ExpenseRecord
+    {
+        if ($id === '') {
+            return null;
+        }
+
+        $registro = ExpenseRecord::query()->lockForUpdate()->with('installmentGroup')->find($id);
+
+        if ($registro === null
+            || $registro->credit_card_id !== $cartao->id
+            || $registro->source_document_id !== null
+            || (int) $registro->installment_number !== $parcela[0]
+            || (int) $registro->installmentGroup?->total_installments !== $parcela[1]) {
+            return null;
+        }
+
+        return $registro;
     }
 
     /** Busca de novo em vez de confiar no que a revisão viu — status pode ter mudado nesse meio-tempo. */

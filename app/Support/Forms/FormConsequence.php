@@ -672,12 +672,13 @@ final class FormConsequence
      * @param  array<string, int>  $contagens  despesa, estorno, receita, contaFixa, receitaRecorrente, parcela, fatura, transferencia
      * @return list<string>
      */
-    public static function importReview(array $contagens, bool $fatura, ?string $origem, bool $mexeNoSaldo, bool $oculta, array $regras = []): array
+    public static function importReview(array $contagens, bool $fatura, ?string $origem, bool $mexeNoSaldo, bool $oculta, array $regras = [], array $projecao = []): array
     {
         $partes = [];
 
         foreach ([
             'despesa' => ['despesa nova', 'despesas novas'],
+            'parcelaAtualizada' => ['parcela já lançada atualizada', 'parcelas já lançadas atualizadas'],
             'estorno' => ['estorno', 'estornos'],
             'receita' => ['receita nova', 'receitas novas'],
             'contaFixa' => ['baixa de conta fixa', 'baixas de conta fixa'],
@@ -711,11 +712,33 @@ final class FormConsequence
                 : 'Este envio não altera o saldo de nenhuma conta.';
         }
 
+        if (($projecao['n'] ?? 0) > 0) {
+            $linhas[] = self::installmentProjection((int) $projecao['n'], (string) $projecao['total'], (int) $projecao['de'], (int) $projecao['ate']);
+        }
+
+        if (($contagens['parcelaAtualizada'] ?? 0) > 0) {
+            $linhas[] = 'A parcela que já estava lançada recebe o valor e a data desta fatura, para a compra não ser contada duas vezes.';
+        }
+
         if ($oculta) {
             $linhas[] = 'O que for criado fica oculto do seu cônjuge, porque '.($fatura ? 'o cartão' : 'a conta').' não é visível a ele.';
         }
 
         return [...$linhas, ...self::importRules($regras)];
+    }
+
+    /**
+     * As parcelas que faltam das compras parceladas da fatura, criadas nas faturas seguintes (InvoiceInstallmentProjector::plan).
+     * $de e $ate são ano*12+mês.
+     */
+    public static function installmentProjection(int $n, string $total, int $de, int $ate): string
+    {
+        $meses = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+        $rotulo = fn (int $chave): string => $meses[($chave - 1) % 12].'/'.substr((string) intdiv($chave - 1, 12), -2);
+
+        return 'Também serão criadas '.$n.' '.($n === 1 ? 'parcela' : 'parcelas').' nas próximas faturas ('
+            .($de === $ate ? $rotulo($de) : $rotulo($de).' a '.$rotulo($ate)).'), somando '.Money::format($total)
+            .', como lançamentos comuns: é dívida que você já tem. Quando a fatura do mês chegar, a parcela é atualizada em vez de duplicada.';
     }
 
     /**

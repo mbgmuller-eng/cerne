@@ -19,7 +19,7 @@ use LogicException;
 #[Fillable([
     'profile_id', 'member_id', 'description', 'necessity', 'is_refund', 'category_id', 'subcategory_id',
     'amount', 'expense_date', 'bank_account_id', 'affects_balance', 'credit_card_id', 'credit_card_invoice_id',
-    'installment_group_id', 'installment_number', 'notes', 'source_document_id',
+    'installment_group_id', 'installment_number', 'notes', 'source_document_id', 'projected_from_document_id',
     'created_by_user_id', 'is_private',
 ])]
 class ExpenseRecord extends Model

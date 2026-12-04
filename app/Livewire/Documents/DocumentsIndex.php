@@ -24,6 +24,7 @@ use App\Services\Extraction\CategorizationRuleMatcher;
 use App\Services\Extraction\DocumentCommitService;
 use App\Services\Extraction\ExternalReportReview;
 use App\Services\Extraction\DebtInstallmentMatcher;
+use App\Services\Extraction\InvoiceInstallmentProjector;
 use App\Services\Extraction\InvoicePaymentMatcher;
 use App\Services\Extraction\OwnTransferMatcher;
 use App\Support\Extraction\CsvText;
@@ -119,6 +120,19 @@ class DocumentsIndex extends Component
     public array $parcelaDividaPorItem = [];
 
     public array $parcelaDividaOpcoesPorItem = [];
+
+    /**
+     * Fatura de cartão, compra parcelada ("03/10"): projetar as parcelas que faltam nas próximas faturas. Vem marcado, a pessoa desmarca.
+     *
+     * @var array<int, bool>
+     */
+    public array $projetarPorItem = [];
+
+    /** Fatura de cartão: o lançamento já criado dessa parcela (projetado por uma fatura anterior, ou compra parcelada cadastrada) que a linha atualiza em vez de duplicar. */
+    public array $parcelaPrevistaPorItem = [];
+
+    /** @var array<int, bool> a pessoa aceita atualizar a parcela já lançada (vem marcado) */
+    public array $usarPrevistaPorItem = [];
 
     /** Texto explicando o casamento com conta fixa/receita recorrente, quando houver. */
     public array $notaPorItem = [];
@@ -354,6 +368,9 @@ class DocumentsIndex extends Component
         $this->recurringIncomeOccurrencePorItem = [];
         $this->parcelaDividaPorItem = [];
         $this->parcelaDividaOpcoesPorItem = [];
+        $this->projetarPorItem = [];
+        $this->parcelaPrevistaPorItem = [];
+        $this->usarPrevistaPorItem = [];
         $this->notaPorItem = [];
         $this->faturaPorItem = [];
         $this->faturaOpcoesPorItem = [];
@@ -412,6 +429,10 @@ class DocumentsIndex extends Component
             $this->prepararRelatorioExterno($documento);
         }
 
+        if ($documento->document_type === DocumentType::CreditCardInvoice) {
+            $this->prepararParcelamentos($documento, $itens);
+        }
+
         // Por último: a baixa reconhecida volta a marcar a linha que o relatório de outro app tinha desmarcado.
         if ($documento->document_type !== DocumentType::CreditCardInvoice) {
             $this->casarPagamentosDeFatura($documento, $itens);
@@ -421,6 +442,69 @@ class DocumentsIndex extends Component
         // Só extrato bancário: é a conta de onde a parcela foi debitada. A baixa de conta fixa, fatura e transferência têm prioridade.
         if ($documento->document_type === DocumentType::BankStatement) {
             $this->casarParcelasDeDividas($itens);
+        }
+    }
+
+    /**
+     * Fatura de cartão, compra parcelada: a linha só traz a parcela do mês. Quando a parcela já está lançada (uma fatura anterior a
+     * projetou, ou a compra foi cadastrada como parcelada), a linha a atualiza em vez de duplicar e traz a categoria que a pessoa já
+     * escolheu. Quando as parcelas seguintes já existem, não projeta de novo. Senão, vem marcada a projeção das que faltam.
+     * Tudo sugestão: nada é gravado antes de a pessoa confirmar (regra 5).
+     *
+     * @param  array<int, array<string, mixed>>  $itens
+     */
+    private function prepararParcelamentos(DocumentUpload $documento, array $itens): void
+    {
+        $cartao = $documento->credit_card_id !== null ? CreditCard::query()->find($documento->credit_card_id) : null;
+
+        if ($cartao === null) {
+            return;
+        }
+
+        $projetor = app(InvoiceInstallmentProjector::class);
+        $ancora = $projetor->anchor($cartao, $itens);
+
+        foreach ($documento->pendingItemIndices() as $i) {
+            $item = $itens[$i] ?? null;
+            $parcela = $item !== null ? InvoiceInstallmentProjector::parcelaDe($item) : null;
+            $data = $item !== null ? $this->parseItemDate($item['data'] ?? null) : null;
+
+            if ($parcela === null || $data === null || (float) Money::parse($item['valor'] ?? 0) < 0) {
+                continue;
+            }
+
+            $valor = Money::parse($item['valor'] ?? 0);
+            $descricao = (string) ($item['descricao'] ?? '');
+            $prevista = $projetor->claimable($cartao, $descricao, $parcela, $valor);
+
+            if ($prevista !== null) {
+                $this->parcelaPrevistaPorItem[$i] = $prevista->id;
+                $this->usarPrevistaPorItem[$i] = true;
+
+                // A compra já foi categorizada na primeira vez: ninguém categoriza de novo a mesma compra.
+                if (($this->categoriaPorItem[$i] ?? '') === '') {
+                    $this->categoriaPorItem[$i] = (string) $prevista->category_id;
+                    $this->subcategoriaPorItem[$i] = (string) $prevista->subcategory_id;
+                    $this->necessidadePorItem[$i] = $prevista->necessity?->value ?? '';
+                }
+
+                $this->notaPorItem[$i] = 'Parcela '.$parcela[0].'/'.$parcela[1].' já lançada ('.Money::format($prevista->amount).', '
+                    .$prevista->expense_date->format('m/Y').'): esta linha a atualiza, sem criar outra.';
+
+                continue;
+            }
+
+            if ($projetor->alreadyRegistered($cartao, $descricao, $parcela, $valor)) {
+                $this->notaPorItem[$i] = 'As parcelas seguintes desta compra já estão lançadas: nada a projetar.';
+
+                continue;
+            }
+
+            $competencia = $projetor->competenceOf($cartao, $data, $parcela, $ancora);
+
+            if ($projetor->plan($cartao, $data, $competencia, $parcela, $valor) !== []) {
+                $this->projetarPorItem[$i] = true;
+            }
         }
     }
 
@@ -631,6 +715,7 @@ class DocumentsIndex extends Component
             'revisandoId', 'aceitos', 'categoriaPorItem', 'subcategoriaPorItem', 'novaSubcategoriaPorItem', 'novaCategoriaReceitaPorItem',
             'necessidadePorItem', 'estornoPorItem', 'regraAplicadaPorItem', 'fixedBillPaymentPorItem',
             'recurringIncomeOccurrencePorItem', 'parcelaDividaPorItem', 'parcelaDividaOpcoesPorItem', 'notaPorItem', 'duplicataPorItem',
+            'projetarPorItem', 'parcelaPrevistaPorItem', 'usarPrevistaPorItem',
             'criarRegraPorItem', 'regraPatternPorItem', 'regraValorExatoPorItem', 'regraContaFixaPorItem', 'baixaAnteriorPorItem',
             'contaPorItem', 'dicasPorItem', 'grupoCategoria', 'grupoNecessidade',
             'confirmandoExclusaoItem',
@@ -1211,6 +1296,13 @@ class DocumentsIndex extends Component
                 'transferencia' => $this->transferenciaPorItem,
                 'recurringIncomeOccurrence' => $this->recurringIncomeOccurrencePorItem,
                 'conta' => $this->contaPorItem,
+                // Só vale o que a pessoa deixou marcado; o servidor confere tudo de novo (cartão, parcela, linha ainda livre).
+                'parcelaPrevista' => array_filter(
+                    $this->parcelaPrevistaPorItem,
+                    fn ($id, $i) => ($this->usarPrevistaPorItem[$i] ?? false) === true && $id !== '',
+                    ARRAY_FILTER_USE_BOTH,
+                ),
+                'projetar' => $this->projetarPorItem,
             ]);
 
             $regrasCriadas = $this->criarRegrasMarcadas($itens, $prontos);
@@ -1559,8 +1651,12 @@ class DocumentsIndex extends Component
 
         $itens = $documento->extractedItems();
         $fatura = $documento->document_type === DocumentType::CreditCardInvoice;
-        $c = array_fill_keys(['despesa', 'estorno', 'receita', 'contaFixa', 'receitaRecorrente', 'parcela', 'fatura', 'transferencia'], 0);
+        $c = array_fill_keys(['despesa', 'estorno', 'receita', 'contaFixa', 'receitaRecorrente', 'parcela', 'fatura', 'transferencia', 'parcelaAtualizada'], 0);
         $regras = [];
+        $cartao = $documento->credit_card_id !== null ? CreditCard::query()->find($documento->credit_card_id) : null;
+        $projetor = app(InvoiceInstallmentProjector::class);
+        $ancora = $fatura && $cartao !== null ? $projetor->anchor($cartao, $itens) : null;
+        $projecao = ['n' => 0, 'total' => '0.00', 'de' => null, 'ate' => null];
 
         foreach ($this->aceitos as $i) {
             $item = $itens[$i] ?? null;
@@ -1592,7 +1688,24 @@ class DocumentsIndex extends Component
             }
 
             if ($fatura) {
-                $c[$estorno ? 'estorno' : 'despesa']++;
+                $atualiza = ! $estorno && ($this->usarPrevistaPorItem[$i] ?? false) === true && ($this->parcelaPrevistaPorItem[$i] ?? '') !== '';
+                $c[$atualiza ? 'parcelaAtualizada' : ($estorno ? 'estorno' : 'despesa')]++;
+
+                $parcela = InvoiceInstallmentProjector::parcelaDe($item);
+                $data = $this->parseItemDate($item['data'] ?? null);
+
+                // A mesma conta que grava (InvoiceInstallmentProjector::plan): o aviso nunca destoa do que será criado.
+                if (! $estorno && ! $atualiza && ($this->projetarPorItem[$i] ?? false) === true && $cartao !== null && $parcela !== null && $data !== null) {
+                    $competencia = $projetor->competenceOf($cartao, $data, $parcela, $ancora);
+
+                    foreach ($projetor->plan($cartao, $data, $competencia, $parcela, Money::parse($item['valor'] ?? 0)) as $linha) {
+                        $chave = $linha['ano'] * 12 + $linha['mes'];
+                        $projecao['n']++;
+                        $projecao['total'] = bcadd($projecao['total'], $linha['valor'], 2);
+                        $projecao['de'] = $projecao['de'] === null ? $chave : min($projecao['de'], $chave);
+                        $projecao['ate'] = $projecao['ate'] === null ? $chave : max($projecao['ate'], $chave);
+                    }
+                }
 
                 continue;
             }
@@ -1610,7 +1723,6 @@ class DocumentsIndex extends Component
         }
 
         $conta = $documento->loadMissing('bankAccount')->bankAccount;
-        $cartao = $documento->credit_card_id !== null ? CreditCard::query()->find($documento->credit_card_id) : null;
         $origem = $fatura ? $cartao?->displayName() : $conta?->displayName();
 
         return FormConsequence::importReview(
@@ -1620,6 +1732,7 @@ class DocumentsIndex extends Component
             (bool) $documento->applies_to_balance,
             DocumentCommitService::hiddenFromPartner($documento->member_id, $fatura ? null : $conta, $fatura ? $cartao : null),
             $regras,
+            $projecao,
         );
     }
 
