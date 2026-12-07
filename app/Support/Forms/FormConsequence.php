@@ -705,7 +705,7 @@ final class FormConsequence
         }
 
         if ($fatura) {
-            $linhas[] = 'As compras entram na fatura do cartão'.($origem !== null ? ' '.$origem : '').' pela data de cada uma. Nenhuma conta é debitada agora: o dinheiro só sai quando a fatura é paga.';
+            $linhas[] = 'Todas as compras entram em uma só fatura do cartão'.($origem !== null ? ' '.$origem : '').', a deste arquivo. Nenhuma conta é debitada agora: o dinheiro só sai quando a fatura é paga.';
         } else {
             $linhas[] = $mexeNoSaldo
                 ? 'O saldo'.($origem !== null ? ' de '.$origem : '').' é atualizado pelas linhas importadas.'
@@ -736,7 +736,7 @@ final class FormConsequence
         $meses = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
         $rotulo = fn (int $chave): string => $meses[($chave - 1) % 12].'/'.substr((string) intdiv($chave - 1, 12), -2);
 
-        return 'Também serão criadas '.$n.' '.($n === 1 ? 'parcela' : 'parcelas').' nas próximas faturas ('
+        return ($n === 1 ? 'Também será criada 1 parcela na próxima fatura (' : 'Também serão criadas '.$n.' parcelas nas próximas faturas (')
             .($de === $ate ? $rotulo($de) : $rotulo($de).' a '.$rotulo($ate)).'), somando '.Money::format($total)
             .', como lançamentos comuns: é dívida que você já tem. Quando a fatura do mês chegar, a parcela é atualizada em vez de duplicada.';
     }

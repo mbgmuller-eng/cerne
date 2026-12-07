@@ -4,6 +4,7 @@ namespace App\Services\Extraction;
 
 use App\Models\CreditCard;
 use App\Models\CreditCardInvoice;
+use App\Models\DocumentUpload;
 use App\Models\ExpenseRecord;
 use App\Models\InstallmentGroup;
 use App\Services\InvoiceService;
@@ -24,6 +25,12 @@ class InvoiceInstallmentProjector
 {
     /** Quanto o valor da parcela pode variar entre uma fatura e outra (IOF, arredondamento) para ainda ser "a mesma compra". */
     private const VALUE_TOLERANCE = '1.00';
+
+    /** Folga em torno do ciclo: o fechamento real do banco pode diferir em poucos dias do cadastrado no cartão. */
+    private const CLOSING_SLACK_DAYS = 5;
+
+    /** Quanto o vencimento impresso pode diferir do calculado pelo cadastro do cartão (fim de semana, feriado, dia mudado). */
+    private const DUE_TOLERANCE_DAYS = 15;
 
     public function __construct(private readonly InvoiceService $invoices) {}
 
@@ -53,15 +60,86 @@ class InvoiceInstallmentProjector
     }
 
     /**
-     * A fatura que o documento está trazendo, [ano, mês]: onde caem a maioria das compras que NÃO são parcela antiga.
+     * A fatura que o documento é, [ano, mês]. Um arquivo de fatura é UMA fatura: tudo o que está nele é cobrado nela, mesmo a
+     * linha com data antiga (parcela, encargo ou IOF de um parcelamento trazem a data em que ele foi feito).
      *
-     * A data de uma parcela 7/12 costuma ser a da compra original, meses atrás; pela data ela cairia numa fatura que já passou.
-     * Por isso as parcelas a partir da 2ª seguem a fatura do documento. Sem nenhuma outra linha para dizer qual é, nulo.
+     * Vale a que a pessoa já usou numa rodada anterior da mesma revisão; senão, o vencimento lido no documento; senão, as compras.
      *
-     * @param  list<array<string, mixed>>|array<int, array<string, mixed>>  $itens
-     * @return array{0: int, 1: int}|null
+     * @return array{0: int, 1: int}
      */
-    public function anchor(CreditCard $cartao, array $itens): ?array
+    public function periodOf(CreditCard $cartao, DocumentUpload $documento): array
+    {
+        $salva = (string) ($documento->extraction_summary['fatura'] ?? '');
+
+        if (preg_match('/^(\d{4})-(0[1-9]|1[0-2])$/', $salva, $partes) === 1) {
+            return [(int) $partes[1], (int) $partes[2]];
+        }
+
+        $vencimento = self::parseDate($documento->extraction_summary['vencimento_fatura'] ?? null);
+
+        return ($vencimento !== null ? $this->periodByDueDate($cartao, $vencimento) : null)
+            ?? $this->periodByPurchases($cartao, $documento->extractedItems());
+    }
+
+    /**
+     * A data em que a linha é lançada: a dela, se está no ciclo da fatura; senão, um dia do mês da fatura, para o gasto contar no
+     * fluxo de caixa de quando é cobrado. Parcela a partir da 2ª não tem folga: a data dela é a da compra original.
+     *
+     * @param  array{0: int, 1: int}  $competencia
+     * @param  array{0: int, 1: int}|null  $parcela
+     */
+    public function bookingDate(CreditCard $cartao, array $competencia, CarbonImmutable $data, ?array $parcela): CarbonImmutable
+    {
+        [$ano, $mes] = $competencia;
+        $anterior = CarbonImmutable::create($ano, $mes, 1)->subMonth();
+        $inicio = $cartao->closingDateFor($anterior->year, $anterior->month)->addDay();
+        $fim = $cartao->closingDateFor($ano, $mes);
+        $folga = $parcela !== null && $parcela[0] > 1 ? 0 : self::CLOSING_SLACK_DAYS;
+
+        if ($data->betweenIncluded($inicio->subDays($folga), $fim->addDays($folga))) {
+            return $data;
+        }
+
+        return $this->dateInInvoice($cartao, $ano, $mes, $data->day);
+    }
+
+    /** @return array{0: int, 1: int}|null a competência cujo vencimento é o impresso (ou o mais próximo dele) */
+    private function periodByDueDate(CreditCard $cartao, CarbonImmutable $vencimento): ?array
+    {
+        $existente = CreditCardInvoice::query()
+            ->where('credit_card_id', $cartao->id)
+            ->whereDate('due_date', $vencimento->toDateString())
+            ->first();
+
+        if ($existente !== null) {
+            return [$existente->year, $existente->month];
+        }
+
+        $melhor = null;
+        $distancia = self::DUE_TOLERANCE_DAYS + 1;
+
+        // O vencimento cai no mês da competência ou no seguinte.
+        foreach ([0, 1, 2] as $atras) {
+            $mes = $vencimento->startOfMonth()->subMonths($atras);
+            $dias = (int) abs($cartao->dueDateFor($mes->year, $mes->month)->diffInDays($vencimento->startOfDay()));
+
+            if ($dias < $distancia) {
+                $distancia = $dias;
+                $melhor = [$mes->year, $mes->month];
+            }
+        }
+
+        return $melhor;
+    }
+
+    /**
+     * Sem vencimento lido: a competência das compras mais recentes. Entre a mais recente e a anterior vale a que tem mais compras
+     * (fechamento do banco um pouco depois do cadastrado). Linhas antigas ficam para trás sem pesar na escolha.
+     *
+     * @param  array<int, array<string, mixed>>  $itens
+     * @return array{0: int, 1: int}
+     */
+    private function periodByPurchases(CreditCard $cartao, array $itens): array
     {
         $contagem = [];
 
@@ -75,34 +153,22 @@ class InvoiceInstallmentProjector
             }
 
             [$ano, $mes] = $cartao->billingPeriodFor($data);
-            $chave = sprintf('%04d-%02d', $ano, $mes);
+            $chave = $ano * 12 + $mes - 1;
             $contagem[$chave] = ($contagem[$chave] ?? 0) + 1;
         }
 
         if ($contagem === []) {
-            return null;
+            // Só parcelas antigas e estornos: a última fatura que já fechou.
+            [$ano, $mes] = $cartao->billingPeriodFor(CarbonImmutable::today());
+            $fechada = CarbonImmutable::create($ano, $mes, 1)->subMonth();
+
+            return [$fechada->year, $fechada->month];
         }
 
-        // A mais frequente; no empate, a mais recente.
-        uksort($contagem, fn (string $a, string $b): int => $contagem[$b] <=> $contagem[$a] ?: strcmp($b, $a));
-        $chave = array_key_first($contagem);
+        $ultima = max(array_keys($contagem));
+        $chave = ($contagem[$ultima - 1] ?? 0) > $contagem[$ultima] ? $ultima - 1 : $ultima;
 
-        return [(int) substr($chave, 0, 4), (int) substr($chave, 5, 2)];
-    }
-
-    /**
-     * A competência (fatura) em que a parcela desta linha cai: a do documento para parcela antiga, a da data para o resto.
-     *
-     * @param  array{0: int, 1: int}|null  $ancora
-     * @return array{0: int, 1: int}
-     */
-    public function competenceOf(CreditCard $cartao, CarbonImmutable $data, ?array $parcela, ?array $ancora): array
-    {
-        if ($parcela !== null && $parcela[0] > 1 && $ancora !== null) {
-            return $ancora;
-        }
-
-        return $cartao->billingPeriodFor($data);
+        return [intdiv($chave, 12), $chave % 12 + 1];
     }
 
     /**

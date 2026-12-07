@@ -60,7 +60,10 @@ class DocumentSchemas
                 'Ignore saldos, totalizadores e linhas de saldo anterior.',
             ]),
             DocumentType::CreditCardInvoice => implode("\n", [
-                'Esta é uma FATURA DE CARTÃO. Extraia cada lançamento.',
+                'Esta é uma FATURA DE CARTÃO. Extraia cada lançamento cobrado NESTA fatura.',
+                'vencimento_fatura: a data de vencimento desta fatura, impressa no cabeçalho ou no resumo (AAAA-MM-DD). Nulo se não aparecer; nunca deduza pelas compras.',
+                'data: a que está impressa na linha, mesmo que seja antiga (parcela, encargo ou IOF de um parcelamento trazem a data em que ele foi feito).',
+                'Ignore as seções de lançamentos futuros, próximas faturas ou parcelas a vencer: elas não são cobradas agora.',
                 'Quando a linha indicar parcelamento ("03/10", "PARC 3/10"), preencha parcela_atual e parcela_total.',
                 'Ignore o pagamento da fatura anterior, juros de rotativo já somados e o totalizador da fatura.',
             ]),
@@ -196,7 +199,7 @@ class DocumentSchemas
 
     private static function creditCardInvoice(): array
     {
-        return self::envelope([
+        $esquema = self::envelope([
             'data' => ['type' => 'string'],
             'descricao' => ['type' => 'string'],
             'valor' => ['type' => 'string'],
@@ -204,6 +207,11 @@ class DocumentSchemas
             'parcela_atual' => ['type' => ['integer', 'null']],
             'parcela_total' => ['type' => ['integer', 'null']],
         ], ['data', 'descricao', 'valor', 'categoria_sugerida', 'parcela_atual', 'parcela_total']);
+
+        $esquema['properties']['vencimento_fatura'] = ['type' => ['string', 'null'], 'description' => 'Vencimento impresso na fatura, AAAA-MM-DD'];
+        $esquema['required'][] = 'vencimento_fatura';
+
+        return $esquema;
     }
 
     private static function investmentStatement(): array

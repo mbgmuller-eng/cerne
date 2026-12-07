@@ -469,7 +469,8 @@
                                             @elseif (array_key_exists($i, $projetarPorItem))
                                                 <label class="mt-1.5 flex items-start gap-1.5 text-slate-600 dark:text-slate-300" data-projetar-parcelas>
                                                     <input type="checkbox" wire:model.live="projetarPorItem.{{ $i }}" class="mt-0.5 rounded border-slate-300 dark:border-slate-600 text-brand-700 dark:text-brand-400 focus:ring-brand-500">
-                                                    <span>Lançar as {{ ($item['parcela_total'] ?? 0) - ($item['parcela_atual'] ?? 0) }} parcelas que faltam nas próximas faturas<span class="block text-slate-400">É dívida que você já tem: entram como lançamentos comuns, de {{ \App\Support\Money::format($item['valor'] ?? 0) }} cada, e a parcela é atualizada quando a fatura do mês chegar.</span></span>
+                                                    @php $faltam = ($item['parcela_total'] ?? 0) - ($item['parcela_atual'] ?? 0); @endphp
+                                                    <span>{{ $faltam === 1 ? 'Lançar a parcela que falta na próxima fatura' : 'Lançar as '.$faltam.' parcelas que faltam nas próximas faturas' }}<span class="block text-slate-400">É dívida que você já tem: entram como lançamentos comuns, de {{ \App\Support\Money::format($item['valor'] ?? 0) }} cada, e a parcela é atualizada quando a fatura do mês chegar.</span></span>
                                                 </label>
                                             @endif
 
@@ -573,6 +574,17 @@
                         @if ($importDestino)
                             <div class="mt-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-slate-700 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-slate-200" data-confirmar-destino>
                                 <p class="font-medium text-sky-800 dark:text-sky-300">Confira antes de importar</p>
+                                @if (isset($importDestino['opcoes']))
+                                    <div class="mt-2 max-w-sm" wire:key="fatura-do-documento">
+                                        <label for="faturaDoDocumento" class="block text-xs font-medium">Qual fatura é este arquivo?</label>
+                                        <select id="faturaDoDocumento" wire:model.live="faturaDoDocumento" class="mt-1 w-full rounded-lg border-slate-300 text-sm dark:border-slate-600 dark:bg-slate-800" data-fatura-do-documento>
+                                            @foreach ($importDestino['opcoes'] as $valorFatura => $rotuloFatura)
+                                                <option value="{{ $valorFatura }}">{{ $rotuloFatura }}</option>
+                                            @endforeach
+                                        </select>
+                                        <p class="mt-1 text-xs text-slate-400">Tudo o que está no arquivo entra nela, mesmo com data antiga.</p>
+                                    </div>
+                                @endif
                                 @foreach ($importDestino['linhas'] as $linha)
                                     <p class="mt-1">{{ $linha }}</p>
                                 @endforeach

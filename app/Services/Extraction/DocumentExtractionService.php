@@ -74,7 +74,7 @@ class DocumentExtractionService
                 'itens' => $itens,
                 'observacoes' => $dados['observacoes'] ?? null,
                 // Relatório de outro app: o total que ele mesmo declara, para a revisão conferir com a soma lida.
-                ...array_filter(Arr::only($dados, ['total_declarado', 'periodo_inicio', 'periodo_fim']), fn ($v) => $v !== null),
+                ...array_filter(Arr::only($dados, ['total_declarado', 'periodo_inicio', 'periodo_fim', 'vencimento_fatura']), fn ($v) => $v !== null),
                 'extraido_em' => now()->toIso8601String(),
                 'modelo' => config('cerne.ai.model'),
             ],

@@ -91,6 +91,9 @@ class DocumentsIndex extends Component
     /** Fatura: importar mesmo a fatura de destino já estando paga (muda o total de uma fatura fechada). */
     public bool $importarMesmoAssim = false;
 
+    /** A fatura que o arquivo é ("2026-11"): identificada ao abrir a revisão, e a pessoa pode trocar. */
+    public string $faturaDoDocumento = '';
+
     /**
      * Pré-preenchimento por regra de categorização (ver
      * CategorizationRuleMatcher), indexado pela mesma posição de $aceitos —
@@ -398,6 +401,7 @@ class DocumentsIndex extends Component
         $this->confirmandoExclusaoItem = null;
         $this->destinoConfere = false;
         $this->importarMesmoAssim = false;
+        $this->faturaDoDocumento = '';
 
         // Casamento com conta fixa (ver Parte B do plano) só faz sentido
         // pra extrato bancário — fatura de cartão não debita conta nenhuma
@@ -473,7 +477,8 @@ class DocumentsIndex extends Component
         }
 
         $projetor = app(InvoiceInstallmentProjector::class);
-        $ancora = $projetor->anchor($cartao, $itens);
+        $competencia = $this->competenciaDaRevisao($cartao, $documento);
+        $this->faturaDoDocumento = sprintf('%04d-%02d', ...$competencia);
 
         foreach ($documento->pendingItemIndices() as $i) {
             $item = $itens[$i] ?? null;
@@ -511,10 +516,61 @@ class DocumentsIndex extends Component
                 continue;
             }
 
-            $competencia = $projetor->competenceOf($cartao, $data, $parcela, $ancora);
+            $lancamento = $projetor->bookingDate($cartao, $competencia, $data, $parcela);
 
-            if ($projetor->plan($cartao, $data, $competencia, $parcela, $valor) !== []) {
+            if ($projetor->plan($cartao, $lancamento, $competencia, $parcela, $valor) !== []) {
                 $this->projetarPorItem[$i] = true;
+            }
+        }
+    }
+
+    /** A fatura escolhida na revisão (vem do navegador: só vale uma da lista) ou a identificada no documento. */
+    private function competenciaDaRevisao(CreditCard $cartao, DocumentUpload $documento): array
+    {
+        if (array_key_exists($this->faturaDoDocumento, $this->faturasParaEscolher($cartao, $documento))) {
+            return [(int) substr($this->faturaDoDocumento, 0, 4), (int) substr($this->faturaDoDocumento, 5, 2)];
+        }
+
+        return app(InvoiceInstallmentProjector::class)->periodOf($cartao, $documento);
+    }
+
+    /** @return array<string, string> "2026-11" => "Vence em 10/12/2026 (competência 11/2026)", da mais nova para a mais antiga */
+    private function faturasParaEscolher(CreditCard $cartao, DocumentUpload $documento): array
+    {
+        [$ano, $mes] = app(InvoiceInstallmentProjector::class)->periodOf($cartao, $documento);
+        [$anoHoje, $mesHoje] = $cartao->billingPeriodFor(CarbonImmutable::today());
+        $identificada = CarbonImmutable::create($ano, $mes, 1);
+        $atual = CarbonImmutable::create($anoHoje, $mesHoje, 1);
+
+        $de = $identificada->min($atual)->subMonths(12);
+        $opcoes = [];
+
+        for ($m = $identificada->max($atual)->addMonths(2); $m->greaterThanOrEqualTo($de); $m = $m->subMonth()) {
+            $opcoes[$m->format('Y-m')] = 'Vence em '.$cartao->dueDateFor($m->year, $m->month)->format('d/m/Y').' (competência '.$m->format('m/Y').')';
+        }
+
+        return $opcoes;
+    }
+
+    /** Trocar a fatura muda onde tudo cai: a pessoa confere de novo e a projeção das parcelas é refeita. */
+    public function updatedFaturaDoDocumento(): void
+    {
+        $this->destinoConfere = false;
+        $this->importarMesmoAssim = false;
+
+        $documento = DocumentUpload::find($this->revisandoId);
+
+        if ($documento === null || $documento->document_type !== DocumentType::CreditCardInvoice) {
+            return;
+        }
+
+        $recusadas = array_keys($this->projetarPorItem, false, true);
+        $this->projetarPorItem = [];
+        $this->prepararParcelamentos($documento, $documento->extractedItems());
+
+        foreach ($recusadas as $i) {
+            if (array_key_exists($i, $this->projetarPorItem)) {
+                $this->projetarPorItem[$i] = false;
             }
         }
     }
@@ -1301,6 +1357,10 @@ class DocumentsIndex extends Component
         $this->resolverNovasSubcategorias();
         $this->resolverNovasCategoriasDeReceita();
 
+        $cartao = $documento->document_type === DocumentType::CreditCardInvoice && $documento->credit_card_id !== null
+            ? CreditCard::query()->find($documento->credit_card_id)
+            : null;
+
         try {
             $criados = $commit->commit($documento, array_map('intval', $prontos), auth()->id(), [
                 'categoria' => $this->categoriaPorItem,
@@ -1320,7 +1380,7 @@ class DocumentsIndex extends Component
                     ARRAY_FILTER_USE_BOTH,
                 ),
                 'projetar' => $this->projetarPorItem,
-            ]);
+            ] + ($cartao !== null ? ['competencia' => $this->competenciaDaRevisao($cartao, $documento)] : []));
 
             $regrasCriadas = $this->criarRegrasMarcadas($itens, $prontos);
 
@@ -1668,19 +1728,19 @@ class DocumentsIndex extends Component
     }
 
     /**
-     * As faturas de destino de uma fatura de cartão (as que as linhas prontas alimentam), ou [] para qualquer outro tipo.
+     * A fatura de destino de um arquivo de fatura de cartão, ou nulo para qualquer outro tipo (ou sem linha pronta).
      *
-     * @return list<array<string, mixed>>
+     * @return array<string, mixed>|null
      */
-    private function alvosDaFatura(DocumentUpload $documento, array $itens, array $prontos): array
+    private function alvoDaFatura(DocumentUpload $documento, array $itens, array $prontos): ?array
     {
-        if ($documento->document_type !== DocumentType::CreditCardInvoice || $documento->credit_card_id === null) {
-            return [];
+        if ($documento->document_type !== DocumentType::CreditCardInvoice || $documento->credit_card_id === null || $prontos === []) {
+            return null;
         }
 
         $cartao = CreditCard::query()->find($documento->credit_card_id);
 
-        return $cartao === null ? [] : ImportDestination::invoiceTargets($cartao, $itens, $prontos, $this->estornoPorItem);
+        return $cartao === null ? null : ImportDestination::invoiceTarget($cartao, $this->competenciaDaRevisao($cartao, $documento), $itens, $prontos, $this->estornoPorItem);
     }
 
     /**
@@ -1698,10 +1758,10 @@ class DocumentsIndex extends Component
             return 'Confirme o destino da importação: marque "Confere" acima do botão.';
         }
 
-        foreach ($this->alvosDaFatura($documento, $itens, $prontos) as $alvo) {
-            if ($alvo['paid'] && ! $this->importarMesmoAssim) {
-                return 'A fatura que vence em '.$alvo['due']->format('d/m/Y').' já está paga. Marque "Importar mesmo assim" para lançar nela.';
-            }
+        $alvo = $this->alvoDaFatura($documento, $itens, $prontos);
+
+        if ($alvo !== null && $alvo['paid'] && ! $this->importarMesmoAssim) {
+            return 'A fatura que vence em '.$alvo['due']->format('d/m/Y').' já está paga. Marque "Importar mesmo assim" para lançar nela.';
         }
 
         return null;
@@ -1710,7 +1770,7 @@ class DocumentsIndex extends Component
     /**
      * O quadro "Confira antes de importar": o que será importado e para onde. Nulo fora de extrato e fatura, ou sem linha pronta.
      *
-     * @return array{tipo: string, linhas: list<string>, avisos: list<string>, pagamentos: list<string>, bloqueios: list<string>, rotulo: string}|null
+     * @return array{tipo: string, linhas: list<string>, avisos: list<string>, pagamentos: list<string>, bloqueios: list<string>, opcoes?: array<string, string>, rotulo: string}|null
      */
     private function importDestination(?DocumentUpload $documento): ?array
     {
@@ -1726,40 +1786,41 @@ class DocumentsIndex extends Component
         }
 
         if ($documento->document_type === DocumentType::CreditCardInvoice) {
-            $alvos = $this->alvosDaFatura($documento, $itens, $prontos);
+            $alvo = $this->alvoDaFatura($documento, $itens, $prontos);
 
-            if ($alvos === []) {
+            if ($alvo === null || $alvo['count'] === 0) {
                 return null;
             }
 
             $cartao = CreditCard::query()->find($documento->credit_card_id);
-            $linhas = [];
-            $bloqueios = [];
+            $situacao = $alvo['existing'] !== null
+                ? 'hoje com '.ImportDestination::money($alvo['existing']->total_amount).' ('.mb_strtolower($alvo['existing']->status->label()).')'
+                : 'ainda não existe e será criada';
+            $competencia = str_pad((string) $alvo['month'], 2, '0', STR_PAD_LEFT).'/'.$alvo['year'];
+            $avisos = [];
 
-            foreach ($alvos as $k => $alvo) {
-                $situacao = $alvo['existing'] !== null
-                    ? 'hoje com '.ImportDestination::money($alvo['existing']->total_amount).' ('.mb_strtolower($alvo['existing']->status->label()).')'
-                    : 'ainda não existe e será criada';
-                $competencia = str_pad((string) $alvo['month'], 2, '0', STR_PAD_LEFT).'/'.$alvo['year'];
-
-                $linhas[] = ($k === 0 && count($alvos) === 1
-                    ? 'As '.$alvo['count'].' compras selecionadas'
-                    : $alvo['count'].' '.($alvo['count'] === 1 ? 'compra' : 'compras'))
-                    .' serão lançadas na fatura que vence em '.$alvo['due']->format('d/m/Y')
-                    .' (competência '.$competencia.', fecha em '.$alvo['closing']->format('d/m/Y').'), '.$situacao.'.';
-
-                if ($alvo['paid']) {
-                    $bloqueios[] = 'A fatura que vence em '.$alvo['due']->format('d/m/Y').' já está paga. Lançar nela muda o total de uma fatura fechada.';
-                }
+            if ($alvo['moved'] > 0) {
+                $avisos[] = ($alvo['moved'] === 1
+                    ? '1 lançamento tem data fora do período desta fatura (parcelamento ou encargo): entra nela e conta'
+                    : $alvo['moved'].' lançamentos têm data fora do período desta fatura (parcelamentos ou encargos): entram nela e contam')
+                    .' no fluxo de caixa de '.$competencia.'. A data original fica nas observações.';
             }
 
             return [
                 'tipo' => 'fatura',
-                'linhas' => ['Cartão '.$cartao?->displayName().'.', ...$linhas],
-                'avisos' => [],
+                'linhas' => [
+                    'Cartão '.$cartao?->displayName().'.',
+                    ($alvo['count'] === 1 ? 'A compra selecionada será lançada' : 'As '.$alvo['count'].' compras selecionadas serão lançadas')
+                        .' na fatura que vence em '.$alvo['due']->format('d/m/Y')
+                        .' (competência '.$competencia.', fecha em '.$alvo['closing']->format('d/m/Y').'), '.$situacao.'.',
+                ],
+                'avisos' => $avisos,
                 'pagamentos' => [],
-                'bloqueios' => $bloqueios,
-                'rotulo' => 'Confere: é a fatura que vence em '.$alvos[0]['due']->format('d/m/Y'),
+                'bloqueios' => $alvo['paid']
+                    ? ['A fatura que vence em '.$alvo['due']->format('d/m/Y').' já está paga. Lançar nela muda o total de uma fatura fechada.']
+                    : [],
+                'opcoes' => $this->faturasParaEscolher($cartao, $documento),
+                'rotulo' => 'Confere: é a fatura que vence em '.$alvo['due']->format('d/m/Y'),
             ];
         }
 
@@ -1850,7 +1911,7 @@ class DocumentsIndex extends Component
         $regras = [];
         $cartao = $documento->credit_card_id !== null ? CreditCard::query()->find($documento->credit_card_id) : null;
         $projetor = app(InvoiceInstallmentProjector::class);
-        $ancora = $fatura && $cartao !== null ? $projetor->anchor($cartao, $itens) : null;
+        $competencia = $fatura && $cartao !== null ? $this->competenciaDaRevisao($cartao, $documento) : null;
         $projecao = ['n' => 0, 'total' => '0.00', 'de' => null, 'ate' => null];
 
         foreach ($this->aceitos as $i) {
@@ -1891,9 +1952,9 @@ class DocumentsIndex extends Component
 
                 // A mesma conta que grava (InvoiceInstallmentProjector::plan): o aviso nunca destoa do que será criado.
                 if (! $estorno && ! $atualiza && ($this->projetarPorItem[$i] ?? false) === true && $cartao !== null && $parcela !== null && $data !== null) {
-                    $competencia = $projetor->competenceOf($cartao, $data, $parcela, $ancora);
+                    $lancamento = $projetor->bookingDate($cartao, $competencia, $data, $parcela);
 
-                    foreach ($projetor->plan($cartao, $data, $competencia, $parcela, Money::parse($item['valor'] ?? 0)) as $linha) {
+                    foreach ($projetor->plan($cartao, $lancamento, $competencia, $parcela, Money::parse($item['valor'] ?? 0)) as $linha) {
                         $chave = $linha['ano'] * 12 + $linha['mes'];
                         $projecao['n']++;
                         $projecao['total'] = bcadd($projecao['total'], $linha['valor'], 2);

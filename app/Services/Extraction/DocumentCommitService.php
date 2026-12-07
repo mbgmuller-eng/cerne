@@ -344,8 +344,8 @@ class DocumentCommitService
         $criados = 0;
         $cartao = $documento->credit_card_id !== null ? CreditCard::find($documento->credit_card_id) : null;
         $faturasAfetadas = [];
-        // A fatura que o documento traz, para as parcelas de compras antigas (a data delas é a da compra original) caírem nela.
-        $ancora = $cartao !== null ? $this->projector->anchor($cartao, $documento->extractedItems()) : null;
+        // O arquivo é UMA fatura (a escolhida na revisão, ou a identificada no documento): todas as linhas entram nela.
+        $competencia = $cartao !== null ? ($overrides['competencia'] ?? $this->projector->periodOf($cartao, $documento)) : null;
 
         foreach ($itens as $i => $item) {
             $data = $this->parseDate($item['data'] ?? null);
@@ -365,8 +365,11 @@ class DocumentCommitService
             $valorComSinal = $estorno ? '-'.$magnitude : $magnitude;
 
             $parcela = $estorno ? null : InvoiceInstallmentProjector::parcelaDe($item);
-            $competencia = $cartao !== null ? $this->projector->competenceOf($cartao, $data, $parcela, $ancora) : null;
             $fatura = $cartao !== null ? $this->invoiceService->ensureInvoice($cartao, $competencia[0], $competencia[1]) : null;
+
+            // Data fora do ciclo (parcela, encargo antigo): lançada no mês da fatura, com a data original nas observações.
+            $lancamento = $cartao !== null ? $this->projector->bookingDate($cartao, $competencia, $data, $parcela) : $data;
+            $nota = $lancamento->isSameDay($data) ? null : 'Data na fatura: '.$data->format('d/m/Y').'.';
 
             if ($fatura !== null) {
                 $faturasAfetadas[$fatura->id] = $fatura;
@@ -390,7 +393,8 @@ class DocumentCommitService
                 $prevista->update([
                     'description' => $item['descricao'] ?? $prevista->description,
                     'amount' => $valorComSinal,
-                    'expense_date' => $data,
+                    'expense_date' => $lancamento,
+                    'notes' => filled($prevista->notes) ? $prevista->notes : $nota,
                     'credit_card_invoice_id' => $fatura->id,
                     'necessity' => $necessidade ?? $prevista->necessity,
                     'category_id' => $categoriaId ?? $prevista->category_id,
@@ -412,10 +416,10 @@ class DocumentCommitService
 
             // Projeta as parcelas que faltam nas próximas faturas (a pessoa deixou marcado na revisão).
             if ($parcela !== null && $cartao !== null && ($overrides['projetar'][$i] ?? false) === true) {
-                $plano = $this->projector->plan($cartao, $data, $competencia, $parcela, $valorComSinal);
+                $plano = $this->projector->plan($cartao, $lancamento, $competencia, $parcela, $valorComSinal);
 
                 if ($plano !== []) {
-                    $projecao = $this->projector->project($cartao, $documento->id, $item['descricao'] ?? 'Importado', $data, $parcela, $plano, $valorComSinal, [
+                    $projecao = $this->projector->project($cartao, $documento->id, $item['descricao'] ?? 'Importado', $lancamento, $parcela, $plano, $valorComSinal, [
                         'member_id' => $documento->member_id,
                         'is_private' => $this->hiddenFromPartner($documento->member_id, null, $cartao),
                         'necessity' => $necessidade,
@@ -441,7 +445,8 @@ class DocumentCommitService
                 'category_id' => $categoriaId,
                 'subcategory_id' => $subcategoriaId,
                 'amount' => $valorComSinal,
-                'expense_date' => $data,
+                'expense_date' => $lancamento,
+                'notes' => $nota,
                 'credit_card_id' => $cartao?->id,
                 'credit_card_invoice_id' => $fatura?->id,
                 'installment_group_id' => $grupoId,
@@ -455,6 +460,15 @@ class DocumentCommitService
 
         foreach ($faturasAfetadas as $fatura) {
             $this->invoiceService->recalculateTotal($fatura);
+        }
+
+        // A próxima rodada da mesma revisão continua na mesma fatura.
+        if ($competencia !== null) {
+            $documento->fill([
+                'reference_year' => $competencia[0],
+                'reference_month' => $competencia[1],
+                'extraction_summary' => [...$documento->extraction_summary, 'fatura' => sprintf('%04d-%02d', ...$competencia)],
+            ])->save();
         }
 
         return $criados;
