@@ -534,22 +534,10 @@ class DocumentsIndex extends Component
         return app(InvoiceInstallmentProjector::class)->periodOf($cartao, $documento);
     }
 
-    /** @return array<string, string> "2026-11" => "Vence em 10/12/2026 (competência 11/2026)", da mais nova para a mais antiga */
+    /** @return array<string, string> */
     private function faturasParaEscolher(CreditCard $cartao, DocumentUpload $documento): array
     {
-        [$ano, $mes] = app(InvoiceInstallmentProjector::class)->periodOf($cartao, $documento);
-        [$anoHoje, $mesHoje] = $cartao->billingPeriodFor(CarbonImmutable::today());
-        $identificada = CarbonImmutable::create($ano, $mes, 1);
-        $atual = CarbonImmutable::create($anoHoje, $mesHoje, 1);
-
-        $de = $identificada->min($atual)->subMonths(12);
-        $opcoes = [];
-
-        for ($m = $identificada->max($atual)->addMonths(2); $m->greaterThanOrEqualTo($de); $m = $m->subMonth()) {
-            $opcoes[$m->format('Y-m')] = 'Vence em '.$cartao->dueDateFor($m->year, $m->month)->format('d/m/Y').' (competência '.$m->format('m/Y').')';
-        }
-
-        return $opcoes;
+        return $cartao->invoiceOptions(...app(InvoiceInstallmentProjector::class)->periodOf($cartao, $documento));
     }
 
     /** Trocar a fatura muda onde tudo cai: a pessoa confere de novo e a projeção das parcelas é refeita. */

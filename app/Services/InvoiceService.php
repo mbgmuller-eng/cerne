@@ -38,7 +38,8 @@ class InvoiceService
                     'closing_date' => $card->closingDateFor($year, $month),
                     'due_date' => $card->dueDateFor($year, $month),
                     'total_amount' => '0.00',
-                    'status' => InvoiceStatus::Open,
+                    // Fatura criada depois do fechamento (importação, compra com data antiga) já nasce fechada ou vencida.
+                    'status' => self::statusFor($card->closingDateFor($year, $month), $card->dueDateFor($year, $month)),
                 ],
             );
         } catch (UniqueConstraintViolationException) {
@@ -46,6 +47,21 @@ class InvoiceService
             // Sem o escopo de perfil: a rotina do cron não tem perfil ativo e a fatura é do cartão que acabamos de receber.
             return CreditCardInvoice::withoutProfileScope()->where($chave)->firstOrFail();
         }
+    }
+
+    /**
+     * A situação de uma fatura ainda não paga pelas datas dela, na mesma regra da rotina diária (runDailyMaintenance): aberta
+     * até o dia do fechamento, depois fechada, e vencida passado o vencimento.
+     */
+    public static function statusFor(CarbonImmutable $closing, CarbonImmutable $due, ?CarbonImmutable $today = null): InvoiceStatus
+    {
+        $today = ($today ?? CarbonImmutable::now())->startOfDay();
+
+        if ($closing->startOfDay()->greaterThanOrEqualTo($today)) {
+            return InvoiceStatus::Open;
+        }
+
+        return $due->startOfDay()->lessThan($today) ? InvoiceStatus::Overdue : InvoiceStatus::Closed;
     }
 
     /** A fatura em que uma compra desta data cai. */

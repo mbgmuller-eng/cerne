@@ -130,6 +130,28 @@ class CreditCard extends Model
         return [$next->year, $next->month];
     }
 
+    /**
+     * As faturas que dá para escolher em uma lista (importação, mover um lançamento): de 12 meses antes da mais antiga entre a
+     * de referência e a de hoje até 2 depois da mais nova.
+     *
+     * @return array<string, string> "2026-11" => "Vence em 10/12/2026 (competência 11/2026)", da mais nova para a mais antiga
+     */
+    public function invoiceOptions(int $year, int $month): array
+    {
+        $referencia = CarbonImmutable::create($year, $month, 1);
+        [$anoHoje, $mesHoje] = $this->billingPeriodFor(CarbonImmutable::today());
+        $atual = CarbonImmutable::create($anoHoje, $mesHoje, 1);
+
+        $de = $referencia->min($atual)->subMonths(12);
+        $opcoes = [];
+
+        for ($m = $referencia->max($atual)->addMonths(2); $m->greaterThanOrEqualTo($de); $m = $m->subMonth()) {
+            $opcoes[$m->format('Y-m')] = 'Vence em '.$this->dueDateFor($m->year, $m->month)->format('d/m/Y').' (competência '.$m->format('m/Y').')';
+        }
+
+        return $opcoes;
+    }
+
     private function dayInMonth(int $year, int $month, int $day): CarbonImmutable
     {
         $first = CarbonImmutable::create($year, $month, 1);

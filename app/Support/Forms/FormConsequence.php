@@ -728,6 +728,36 @@ final class FormConsequence
     }
 
     /**
+     * Editar um lançamento na tela da fatura: o que acontece com o total e, ao mudar de fatura, para onde vai e com que data.
+     *
+     * @param  string  $total  o total de hoje da fatura aberta na tela
+     * @param  string  $antes  o valor de hoje do lançamento, com sinal
+     * @param  string  $depois  o valor digitado, com sinal
+     * @return list<string>
+     */
+    public static function invoiceExpenseEdit(string $total, string $antes, string $depois, ?CarbonImmutable $novoVencimento, ?CarbonImmutable $novaData, bool $parcela): array
+    {
+        $semEla = bcsub($total, $antes, 2);
+
+        if ($novoVencimento === null) {
+            $novo = bcadd($semEla, $depois, 2);
+            $linhas = [bccomp($novo, $total, 2) === 0 ? 'O total desta fatura continua '.Money::format($total).'.' : 'O total desta fatura passa a '.Money::format($novo).'.'];
+        } else {
+            $linhas = ['Sai desta fatura, que passa a '.Money::format($semEla).', e entra na que vence em '.$novoVencimento->format('d/m/Y').'.'];
+        }
+
+        if ($novaData !== null) {
+            $linhas[] = 'A data vira '.$novaData->format('d/m/Y').', e o gasto conta no fluxo de caixa de '.$novaData->format('m/Y').'.';
+        }
+
+        if ($parcela) {
+            $linhas[] = 'Só esta parcela muda; as outras da compra ficam como estão.';
+        }
+
+        return $linhas;
+    }
+
+    /**
      * As parcelas que faltam das compras parceladas da fatura, criadas nas faturas seguintes (InvoiceInstallmentProjector::plan).
      * $de e $ate são ano*12+mês.
      */
