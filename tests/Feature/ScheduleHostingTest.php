@@ -31,7 +31,7 @@ class ScheduleHostingTest extends TestCase
     {
         $porNome = collect(app(Schedule::class)->events())->keyBy(fn ($e) => $e->description);
 
-        self::assertSame('10 8 * * *', $porNome['relatorio-de-erros']->expression);
+        self::assertSame('10 8-12 * * *', $porNome['relatorio-de-erros']->expression);
         self::assertSame('10 4 * * *', $porNome['anexos-de-leads']->expression);
     }
 

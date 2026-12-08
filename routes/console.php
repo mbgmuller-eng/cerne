@@ -81,7 +81,8 @@ Schedule::call(function (): void {
 // Relatório de erros da plataforma do dia anterior, por e-mail. Também importa o que ficou no arquivo de reserva e limpa o antigo.
 // Na hospedagem compartilhada o PHP da linha de comando não abre subprocesso (proc_open desligado): Schedule::command() falha com
 // "The Process class relies on proc_open". Por isso as rotinas chamam o comando dentro do mesmo processo (Artisan::call).
-Schedule::call(fn () => Artisan::call('cerne:error-report'))->dailyAt('08:10')->name('relatorio-de-erros')->withoutOverlapping();
+// Repete até as 12:10 porque o envio pode falhar; o índice único do dia garante um e-mail só.
+Schedule::call(fn () => Artisan::call('cerne:error-report'))->cron('10 8-'.\App\Console\Commands\SendErrorReport::LAST_ATTEMPT_HOUR.' * * *')->name('relatorio-de-erros')->withoutOverlapping();
 
 // Cotação de USDT, BTC e ETH em reais e novo valor dos investimentos nessas moedas. Roda antes da foto mensal (03:30), que lê esse valor.
 Schedule::call(function (): void {

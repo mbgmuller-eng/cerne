@@ -138,7 +138,7 @@ Todas idempotentes (regra 4). O cron da Hostinger chama `schedule:run` a cada mi
 | `percentual-patrimonio` | 04:09 | refaz a previsão do percentual sobre patrimônio de cada consultor (estimativa com o patrimônio de hoje) |
 | `comissoes-de-consorcio` | 04:11 | refaz a previsão da comissão de consórcio dos consultores (percentual da carta nas parcelas combinadas) |
 | `academia-revisao-de-treino` | 09:00 | avisa (uma vez por fase, só o dono) que a fase de treino passou do ponto de troca (`GymPhaseReviewService::notifyDue`, livro `engagement_reminders` tipo `review_due`; monta e solta o `ProfileContext` de cada pessoa) |
-| `relatorio-de-erros` | 08:10 | e-mail com os erros do dia anterior (`cerne:error-report`, `ErrorDigest`; índice único `error_report_digests(sent_on)`), importa o arquivo de reserva e limpa o antigo |
+| `relatorio-de-erros` | 08:10, repetindo de hora em hora até 12:10 | e-mail com os erros do dia anterior (`cerne:error-report`, `ErrorDigest`; índice único `error_report_digests(sent_on)`), importa o arquivo de reserva e limpa o antigo |
 | `assentos-de-cuidado` | 04:15 | alinha o valor que a Asaas cobra ao número de pessoas acompanhadas de cada assinatura direta (`CareBillingService::reconcile`; só age quando `subscriptions.care_seats_billed` difere da contagem de hoje) |
 | `exclusao-de-contas` | 04:20 | apaga as contas cuja carência de 7 dias (pedida em Minha conta) venceu: `DataRetentionService::deleteDueAccounts` → `AccountDeletionService` (conta que falha, ex.: cobrança não cancelada, fica para a rodada seguinte) |
 | `retencao-de-dados` | 04:30 | apaga cópia de dados vencida (7 dias) e o PDF original de importação 90 dias depois de confirmado, descartado ou falho (`DataRetentionService::purge`) |
@@ -212,7 +212,7 @@ continua). Regras que não se quebram:
 - **Nunca derruba quem estava fazendo outra coisa**: qualquer falha ao gravar (inclusive banco fora do ar) vira uma linha em `storage/logs/erros-pendentes.jsonl`, importada na próxima rodada do relatório.
 - Não são anotados: validação, login, permissão, 4xx. `ERROR_TRACKING=false` desliga (os testes rodam assim; quem testa o acompanhamento liga em `setUp`).
 - **Relatório diário** (`cerne:error-report`, 08:10): cobre ontem, do mais frequente para o menos, com novos e reabertos em destaque; vai para `ERROR_REPORT_EMAILS` (vírgula) ou, sem isso, para os administradores da plataforma.
-  Sai uma vez por dia (índice único); se o e-mail falha a reserva do dia é solta para a próxima rodada tentar de novo. Erro resolvido/ignorado some depois de 90 dias parado, aberto depois de 180.
+  Sai uma vez por dia (índice único); se o e-mail falha a reserva do dia é solta e a rotina tenta de novo de hora em hora até 12:10 (sem isso o relatório se perdia, porque o dia seguinte cobre outro dia). Falha do servidor de e-mail só vira erro anotado na última tentativa. Erro resolvido/ignorado some depois de 90 dias parado, aberto depois de 180.
 - **Tela** `/admin/erros` (`AdminErrors`, só administrador, `wire:poll.30s`): abertos, resolvidos, ignorados, busca, passo a passo e ações; o menu do administrador mostra quantos estão abertos.
 
 ### Push e avisos de rotina

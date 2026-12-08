@@ -13,6 +13,7 @@ use Illuminate\Auth\AuthenticationException;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route;
@@ -21,6 +22,7 @@ use Livewire\Livewire;
 use RuntimeException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\Mailer\Exception\TransportException;
 use Tests\TestCase;
 
 /**
@@ -414,12 +416,35 @@ class ErrorTrackingTest extends TestCase
         $this->artisan('cerne:error-report')->expectsOutputToContain('Nenhum destinatário')->assertFailed();
     }
 
-    public function test_a_rotina_esta_agendada_as_oito_e_dez(): void
+    public function test_falha_do_servidor_de_email_antes_da_ultima_hora_so_espera_a_proxima_tentativa(): void
+    {
+        $this->admin();
+        Mail::shouldReceive('to')->andReturnSelf();
+        Mail::shouldReceive('send')->andThrow(new TransportException('Connection has been closed unexpectedly.'));
+
+        $this->artisan('cerne:error-report')->expectsOutputToContain('tenta de novo')->assertFailed();
+
+        self::assertSame(0, DB::table('error_report_digests')->count(), 'a próxima rodada envia');
+    }
+
+    public function test_falha_do_servidor_de_email_na_ultima_tentativa_do_dia_vira_erro(): void
+    {
+        $this->admin();
+        CarbonImmutable::setTestNow('2026-10-22 12:10:00');
+        Mail::shouldReceive('to')->andReturnSelf();
+        Mail::shouldReceive('send')->andThrow(new TransportException('Connection has been closed unexpectedly.'));
+
+        $this->expectException(TransportException::class);
+
+        Artisan::call('cerne:error-report');
+    }
+
+    public function test_a_rotina_tenta_das_oito_e_dez_ate_meio_dia_e_dez(): void
     {
         $evento = collect(app(Schedule::class)->events())->first(fn ($e) => $e->description === 'relatorio-de-erros');
 
         self::assertNotNull($evento);
-        self::assertSame('10 8 * * *', $evento->expression);
+        self::assertSame('10 8-12 * * *', $evento->expression);
     }
 
     // --- Tela do administrador ---------------------------------------------------------------------------------------------
