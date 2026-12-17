@@ -92,6 +92,9 @@ const scrollToText = (texto) => (page) => page.evaluate((t) => {
     await shoot(client, '/saude/atividades', 'saude');
     await shoot(client, '/saude/agenda', 'saude-agenda');
     await shoot(client, '/saude/ficha', 'saude-ficha');
+    await shoot(client, '/saude/cuidados', 'saude-cuidados');
+    await shoot(client, '/pessoas', 'saude-pessoas');
+    await shoot(client, '/saude/academia/progresso', 'saude-evolucao');
     await shoot(client, '/acompanhamento', 'acompanhamento');
     await shoot(client, '/busca?q=reserva', 'busca');
 
