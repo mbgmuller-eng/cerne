@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Facades\DB;
 
 #[Fillable([
@@ -84,6 +85,17 @@ class Goal extends Model
         return $this->belongsTo(Debt::class, 'linked_debt_id');
     }
 
+    /** A regra de aposentadoria, quando o valor do objetivo é calculado por ela (ver RetirementGoalService). Carregue com `with('retirementRule')` em listas. */
+    public function retirementRule(): HasOne
+    {
+        return $this->hasOne(GoalRetirementRule::class);
+    }
+
+    /** O objetivo de aposentadoria? (a regra precisa estar carregada ou ser pedida) */
+    public function isRetirement(): bool
+    {
+        return $this->retirementRule !== null;
+    }
     /** Aportes e retiradas registrados (só valem para o objetivo sem ligação a investimento ou consórcio). */
     public function contributions(): HasMany
     {

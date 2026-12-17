@@ -23,7 +23,7 @@
         ['regra', 'Regra de orçamento', 'regra', 'Regra de orçamento com essencial, supérfluo e investimentos', 'Quanto da receita vai para cada área',
             'Escolha 50/20/30, 50/30/20 ou monte a sua. O Cerne mostra quanto deveria ir para essencial, supérfluo e investimentos, quanto já foi e para onde vai cada aporte: reservas, aposentadoria e objetivos.', 'bg-brand-800'],
         ['objetivos', 'Objetivos', 'objetivos', 'Objetivos com anel de progresso e previsão de conclusão', 'Do sonho ao prazo',
-            'Cada objetivo mostra o progresso, quanto falta, quanto guardar por mês para chegar a tempo e a data prevista no seu ritmo. Avança pelo dinheiro guardado ou pelo saldo de investimentos ligados a ele.', 'bg-brand-800'],
+            'Cada objetivo mostra o progresso, quanto falta, quanto guardar por mês para chegar a tempo e a data prevista no seu ritmo. Avança pelo dinheiro guardado ou pelo saldo de investimentos ligados a ele. Na aposentadoria, o Cerne calcula quanto é preciso ter investido para o rendimento pagar o seu custo de vida, com a Selic do dia, o imposto de renda e uma margem de segurança.', 'bg-brand-800'],
         ['dividas', 'Dívidas', 'dividas', 'Financiamentos, empréstimos e consórcios', 'Dívidas sob controle',
             'Financiamento, empréstimo, consórcio e dívida em aberto, com as parcelas ligadas às despesas, saldo devedor, qual quitar primeiro, simulação de acordo e o saldo para o Imposto de Renda.', 'bg-brand-800'],
         ['investimentos', 'Investimentos', 'investimentos', 'Carteira de investimentos com perfil do investidor e alocação por classe de ativo', 'Carteira com perfil do investidor',

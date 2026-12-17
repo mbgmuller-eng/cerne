@@ -91,6 +91,13 @@ Schedule::call(function (): void {
     logger()->info('Cotações de moedas', $r ?? ['falhou' => true]);
 })->dailyAt('03:00')->name('cotacoes-moedas')->withoutOverlapping();
 
+// Meta Selic do dia (Banco Central) e o novo valor dos objetivos de aposentadoria que a usam (ver RetirementGoalService).
+Schedule::call(function (): void {
+    $r = app(\App\Services\SelicRateService::class)->update();
+
+    logger()->info('Meta Selic', $r ?? ['falhou' => true]);
+})->dailyAt('03:02')->name('selic')->withoutOverlapping();
+
 // Investimentos: foto mensal da carteira, no dia 1.
 Schedule::call(function (): void {
     $criadas = app(InvestmentSnapshotService::class)->captureMonth();

@@ -104,6 +104,7 @@ class TenancyCoverageTest extends TestCase
         ErrorLog::class => 'erro da plataforma agrupado por classe, arquivo e linha — acompanhamento técnico que só o administrador lê; de propósito não guarda dado de cliente nem perfil (mensagem limpa, rota em padrão, usuário só por id)',
 
         // Dado público de mercado, igual para todo mundo.
+        \App\Models\SelicRate::class => 'meta Selic diária do Banco Central — dado público de mercado, sem dono; a rotina escreve e o cálculo da aposentadoria lê',
         CurrencyRate::class => 'cotação diária de USDT, BTC e ETH em reais — dado público de mercado, sem dono; a rotina escreve e o preço dos investimentos lê',
 
         // Vínculos consultor-cliente: ligam dois usuários, sem profile_id.

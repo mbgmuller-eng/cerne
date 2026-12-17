@@ -47,6 +47,7 @@
                             </div>
                             <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
                                 {{ $objetivo->funding_method->label() }}
+                                @if ($objetivo->retirementRule) · aposentadoria @endif
                                 @if ($objetivo->target_date) · até {{ $objetivo->target_date->format('m/Y') }} @endif
                                 @if ($objetivo->member) · {{ $objetivo->member->name }} @else · do casal @endif
                                 @if ($objetivo->investments->isNotEmpty()) · ligado a {{ $objetivo->investments->pluck('name')->implode(', ') }} @elseif ($objetivo->hasInvestmentLinks()) · ligado a investimento que você não vê @endif
@@ -87,6 +88,12 @@
                             @endif
                         @endif
                     </div>
+
+                    @if ($plano = $retirementPlans[$objetivo->id] ?? null)
+                        <p class="mt-2 text-xs text-slate-500 dark:text-slate-400" data-goal-retirement>
+                            Aposentadoria: renda líquida de {{ Money::format($plano['desired_net']) }} por mês, com rendimento de {{ number_format((float) $plano['monthly_rate_percent'], 4, ',', '.') }}% ao mês{{ $plano['selic'] === '1' ? ' (Selic de hoje)' : '' }}, depois de tirar {{ number_format((float) $plano['haircut_percent'], 2, ',', '.') }}% de imposto e margem. O valor do objetivo é refeito sozinho{{ $plano['selic'] === '1' ? ' quando a Selic muda' : ' quando o custo de vida muda' }}.
+                        </p>
+                    @endif
 
                     @if ($previsao = $objetivo->forecastLine())
                         <p @class(['mt-2 text-xs', 'text-slate-500 dark:text-slate-400' => $objetivo->forecast()['on_track'] !== false, 'text-amber-700 dark:text-amber-400' => $objetivo->forecast()['on_track'] === false]) data-goal-forecast>{{ $previsao }}</p>
@@ -147,12 +154,23 @@
                 </div>
 
                 <div class="@sm:col-span-2">
+                    <label class="flex cursor-pointer items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+                        <input type="checkbox" wire:model.live="isRetirement" class="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500" data-retirement-toggle>
+                        Este objetivo é a aposentadoria
+                    </label>
+                    <p class="mt-1 text-xs text-slate-400">O Cerne calcula quanto é preciso ter investido para o rendimento pagar o seu custo de vida, já descontando imposto de renda e uma margem de segurança.</p>
+                </div>
+
+                <div class="@sm:col-span-2">
                     <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">Como o objetivo avança</label>
                     <select wire:model.live="linkType" class="select mt-1.5 w-full">
                         <option value="">Pelo dinheiro que eu informar</option>
                         <option value="investment">Pelo saldo de investimentos</option>
-                        <option value="debt">Pelas parcelas pagas de um consórcio</option>
+                        @unless ($isRetirement)
+                            <option value="debt">Pelas parcelas pagas de um consórcio</option>
+                        @endunless
                     </select>
+                    @error('linkType') <p class="mt-1 text-xs text-red-700 dark:text-red-400">{{ $message }}</p> @enderror
                 </div>
 
                 @if ($linkType === 'investment')
@@ -188,11 +206,79 @@
                     </div>
                 @endif
 
-                <div>
-                    <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">Valor do objetivo</label>
-                    <input type="text" wire:model.live.blur="estimatedValue" inputmode="decimal" class="input mt-1.5" placeholder="Ex.: 100000,00">
-                    @error('estimatedValue') <p class="mt-1 text-xs text-red-700 dark:text-red-400">{{ $message }}</p> @enderror
-                </div>
+                @if ($isRetirement)
+                    <div class="@sm:col-span-2 space-y-4 rounded-xl border border-slate-200 p-4 dark:border-white/10" data-retirement-rule>
+                        <p class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Regra de aposentadoria</p>
+
+                        <div class="grid gap-4 @sm:grid-cols-2 *:min-w-0">
+                            <div>
+                                <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">Custo de vida</label>
+                                <select wire:model.live="retCostSource" class="select mt-1.5 w-full" data-ret-cost-source>
+                                    @foreach ($costSources as $valor => $rotulo)
+                                        <option value="{{ $valor }}">{{ $rotulo }}</option>
+                                    @endforeach
+                                </select>
+                                <p class="mt-1 text-xs text-slate-400">Médias usam até 12 meses fechados, sem aportes em investimento e sem o que foi marcado como oculto do cônjuge.</p>
+                                @error('retCostSource') <p class="mt-1 text-xs text-red-700 dark:text-red-400">{{ $message }}</p> @enderror
+                            </div>
+
+                            @if ($retCostSource === 'manual')
+                                <div wire:key="ret-manual-cost">
+                                    <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">Custo de vida por mês</label>
+                                    <input type="text" wire:model.live.blur="retManualCost" inputmode="decimal" class="input mt-1.5" placeholder="Ex.: 10800,00" data-ret-manual-cost>
+                                    @error('retManualCost') <p class="mt-1 text-xs text-red-700 dark:text-red-400">{{ $message }}</p> @enderror
+                                </div>
+                            @endif
+
+                            <div wire:key="ret-extra">
+                                <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">Renda a mais que o custo (%)</label>
+                                <input type="text" wire:model.live.blur="retExtraPercent" inputmode="decimal" class="input mt-1.5" placeholder="Ex.: 30" data-ret-extra>
+                                <p class="mt-1 text-xs text-slate-400">Folga para imprevistos, oportunidades e aumento de custos. Com 0, a renda é só o custo de vida.</p>
+                                @error('retExtraPercent') <p class="mt-1 text-xs text-red-700 dark:text-red-400">{{ $message }}</p> @enderror
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">Rendimento considerado</label>
+                                <select wire:model.live="retRateSource" class="select mt-1.5 w-full" data-ret-rate-source>
+                                    <option value="selic">A Selic de hoje{{ $selicAnnual !== null ? ' ('.number_format((float) $selicAnnual, 2, ',', '.').'% a.a. = '.number_format((float) $selicMonthly, 4, ',', '.').'% a.m.)' : '' }}</option>
+                                    <option value="manual">Uma taxa que eu informar</option>
+                                </select>
+                                @if ($selicAnnual === null)
+                                    <p class="mt-1 text-xs text-amber-700 dark:text-amber-400">A Selic de hoje ainda não foi buscada. Informe uma taxa ou tente de novo mais tarde.</p>
+                                @endif
+                                @error('retRateSource') <p class="mt-1 text-xs text-red-700 dark:text-red-400">{{ $message }}</p> @enderror
+                            </div>
+
+                            @if ($retRateSource === 'manual')
+                                <div wire:key="ret-manual-rate">
+                                    <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">Rendimento ao mês (%)</label>
+                                    <input type="text" wire:model.live.blur="retManualRate" inputmode="decimal" class="input mt-1.5" placeholder="Ex.: 0,8" data-ret-manual-rate>
+                                    @error('retManualRate') <p class="mt-1 text-xs text-red-700 dark:text-red-400">{{ $message }}</p> @enderror
+                                </div>
+                            @endif
+
+                            <div wire:key="ret-tax">
+                                <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">Imposto de renda do rendimento (%)</label>
+                                <input type="text" wire:model.live.blur="retTax" inputmode="decimal" class="input mt-1.5" placeholder="Ex.: 15" data-ret-tax>
+                                <p class="mt-1 text-xs text-slate-400">15% é a alíquota da renda fixa de longo prazo.</p>
+                                @error('retTax') <p class="mt-1 text-xs text-red-700 dark:text-red-400">{{ $message }}</p> @enderror
+                            </div>
+
+                            <div wire:key="ret-safety">
+                                <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">Margem de segurança (%)</label>
+                                <input type="text" wire:model.live.blur="retSafety" inputmode="decimal" class="input mt-1.5" placeholder="Ex.: 10" data-ret-safety>
+                                <p class="mt-1 text-xs text-slate-400">Outra parte do rendimento que não conta, porque nem tudo rende a Selic.</p>
+                                @error('retSafety') <p class="mt-1 text-xs text-red-700 dark:text-red-400">{{ $message }}</p> @enderror
+                            </div>
+                        </div>
+                    </div>
+                @else
+                    <div>
+                        <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">Valor do objetivo</label>
+                        <input type="text" wire:model.live.blur="estimatedValue" inputmode="decimal" class="input mt-1.5" placeholder="Ex.: 100000,00">
+                        @error('estimatedValue') <p class="mt-1 text-xs text-red-700 dark:text-red-400">{{ $message }}</p> @enderror
+                    </div>
+                @endif
                 <div>
                     <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">Data-alvo <span class="font-normal text-slate-400">(opcional)</span></label>
                     <input type="date" wire:model.live="targetDate" class="input mt-1.5">

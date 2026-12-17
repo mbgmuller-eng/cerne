@@ -6,15 +6,20 @@ use App\Enums\DebtKind;
 use App\Enums\DebtStatus;
 use App\Enums\FundingMethod;
 use App\Enums\GoalStatus;
+use App\Enums\RetirementCostSource;
+use App\Enums\RetirementRateSource;
 use App\Livewire\Concerns\RequiresActiveProfile;
 use App\Models\Debt;
 use App\Models\Goal;
 use App\Models\GoalContribution;
+use App\Models\GoalRetirementRule;
 use App\Services\GoalPaceService;
+use App\Services\RetirementGoalService;
 use App\Models\InvestmentRecord;
 use App\Models\ProfileMember;
 use App\Support\Money;
 use App\Support\ProfileContext;
+use App\Support\Retirement\RetirementCalculator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -66,11 +71,31 @@ class GoalsIndex extends Component
 
     public string $notes = '';
 
+    /** O valor do objetivo é CALCULADO pela regra de aposentadoria (ver RetirementGoalService), não digitado. */
+    public bool $isRetirement = false;
+
+    public string $retCostSource = 'average_total';
+
+    public string $retManualCost = '';
+
+    public string $retExtraPercent = '0';
+
+    public string $retRateSource = 'selic';
+
+    public string $retManualRate = '';
+
+    public string $retTax = '15';
+
+    public string $retSafety = '10';
+
     public function mount(): void
     {
         $this->redirectOrAbortWithoutProfile();
         // Corretor só entra em Seguros — nenhuma outra tela financeira.
         abort_if(auth()->user()?->isBroker(), 403);
+
+        // Com a pessoa na tela, o custo médio e o valor da aposentadoria acompanham os gastos mais recentes.
+        app(RetirementGoalService::class)->refreshOpenGoals();
     }
 
     // ------------------------------------------------------------------ formulário
@@ -79,6 +104,7 @@ class GoalsIndex extends Component
     {
         $this->resetValidation();
         $this->reset('editingId', 'name', 'estimatedValue', 'targetDate', 'installmentAmount', 'currentAmount', 'linkType', 'linkedInvestmentIds', 'linkedDebtId', 'isPrivate', 'notes');
+        $this->reset('isRetirement', 'retCostSource', 'retManualCost', 'retExtraPercent', 'retRateSource', 'retManualRate', 'retTax', 'retSafety');
         $this->fundingMethod = FundingMethod::LumpSum->value;
         $this->status = GoalStatus::Active->value;
         $this->priority = (string) ((int) Goal::query()->max('priority') + 1);
@@ -106,7 +132,39 @@ class GoalsIndex extends Component
         $this->priority = (string) $objetivo->priority;
         $this->status = $objetivo->status === GoalStatus::Achieved ? GoalStatus::Achieved->value : GoalStatus::Active->value;
         $this->notes = (string) $objetivo->notes;
+
+        $this->reset('isRetirement', 'retCostSource', 'retManualCost', 'retExtraPercent', 'retRateSource', 'retManualRate', 'retTax', 'retSafety');
+        $regra = $objetivo->retirementRule;
+
+        if ($regra !== null) {
+            $this->isRetirement = true;
+            $this->retCostSource = $regra->cost_source->value;
+            $this->retManualCost = $regra->manual_cost !== null ? (string) $regra->manual_cost : '';
+            $this->retExtraPercent = $this->percentText((string) $regra->extra_percent);
+            $this->retRateSource = $regra->rate_source->value;
+            $this->retManualRate = $regra->manual_monthly_rate !== null ? $this->percentText((string) $regra->manual_monthly_rate) : '';
+            $this->retTax = $this->percentText((string) $regra->tax_percent);
+            $this->retSafety = $this->percentText((string) $regra->safety_percent);
+        }
+
         $this->showForm = true;
+    }
+
+    /** "30.00" -> "30", "1.0800" -> "1,08": o formulário mostra o percentual como a pessoa o digitaria. */
+    private function percentText(string $valor): string
+    {
+        $limpo = rtrim(rtrim($valor, '0'), '.');
+
+        return str_replace('.', ',', $limpo === '' ? '0' : $limpo);
+    }
+
+    /** Aposentadoria calcula o valor pelo rendimento dos investimentos: consórcio não se combina com ela. */
+    public function updatedIsRetirement(bool $ligado): void
+    {
+        if ($ligado && $this->linkType === 'debt') {
+            $this->linkType = '';
+            $this->linkedDebtId = '';
+        }
     }
 
     /** Ligar a um consórcio faz o objetivo avançar pelas parcelas e usar a carta como valor. */
@@ -131,9 +189,16 @@ class GoalsIndex extends Component
         $ligadoAInvestimento = $this->linkType === 'investment';
         $dinheiro = ['nullable', 'string', 'max:20', 'regex:/^[0-9.,\s]*$/'];
 
+        if ($this->isRetirement && $ligadoADivida) {
+            $this->addError('linkType', 'A aposentadoria calcula o valor pelo rendimento: ela não se liga a um consórcio.');
+
+            return;
+        }
+
         $dados = $this->validate([
             'name' => ['required', 'string', 'max:120'],
-            'estimatedValue' => ['required', 'string', 'max:20', 'regex:/^[0-9.,\s]+$/'],
+            // Na aposentadoria o valor é calculado pela regra: não se digita.
+            'estimatedValue' => $this->isRetirement ? ['nullable', 'string', 'max:20'] : ['required', 'string', 'max:20', 'regex:/^[0-9.,\s]+$/'],
             'targetDate' => ['nullable', 'date_format:Y-m-d'],
             'fundingMethod' => ['required', Rule::enum(FundingMethod::class)],
             // Opcional: é o "quanto vou guardar por mês" que alimenta a previsão (Goal::forecast), qualquer que seja a forma de juntar.
@@ -146,8 +211,15 @@ class GoalsIndex extends Component
             'priority' => ['nullable', 'integer', 'min:1', 'max:999'],
             'status' => ['required', 'in:active,achieved'],
             'notes' => ['nullable', 'string', 'max:2000'],
-        ], [
+        ] + $this->retirementRules(), [
             'estimatedValue.regex' => 'Informe o valor só com números (ex.: 100000,00).',
+            'retManualCost.required' => 'Informe o custo de vida por mês.',
+            'retManualCost.regex' => 'Informe o custo de vida só com números (ex.: 10800,00).',
+            'retExtraPercent.regex' => 'Informe o percentual só com números (ex.: 30).',
+            'retManualRate.required' => 'Informe o rendimento ao mês.',
+            'retManualRate.regex' => 'Informe o rendimento só com números (ex.: 0,8).',
+            'retTax.regex' => 'Informe o percentual só com números (ex.: 15).',
+            'retSafety.regex' => 'Informe o percentual só com números (ex.: 10).',
             'installmentAmount.regex' => 'Informe o valor só com números (ex.: 1500,00).',
             'currentAmount.regex' => 'Informe o valor só com números (ex.: 5000,00).',
             'linkedInvestmentIds.required' => 'Escolha ao menos um investimento da lista.',
@@ -155,14 +227,31 @@ class GoalsIndex extends Component
         ], [
             'name' => 'nome', 'estimatedValue' => 'valor do objetivo', 'targetDate' => 'data-alvo', 'installmentAmount' => 'quanto guardar por mês',
             'currentAmount' => 'quanto já tem', 'linkedInvestmentIds' => 'investimentos', 'linkedDebtId' => 'consórcio', 'priority' => 'prioridade',
+            'retManualCost' => 'custo de vida', 'retExtraPercent' => 'renda a mais', 'retManualRate' => 'rendimento ao mês',
+            'retTax' => 'imposto de renda', 'retSafety' => 'margem de segurança',
         ]);
 
-        $valor = Money::parse($dados['estimatedValue']);
+        $membro = $this->memberId !== '' && $this->membros()->contains('id', $this->memberId) ? $this->memberId : null;
+        $privado = $membro !== null && $this->isPrivate;
 
-        if (bccomp($valor, '0', 2) <= 0) {
-            $this->addError('estimatedValue', 'O valor do objetivo precisa ser maior que zero.');
+        if ($this->isRetirement) {
+            $conta = $this->retirementPreview($membro, $privado);
 
-            return;
+            if ($conta === null) {
+                $this->addError('retCostSource', $this->retirementProblem($membro, $privado));
+
+                return;
+            }
+
+            $valor = $conta['plan']['amount'];
+        } else {
+            $valor = Money::parse($dados['estimatedValue']);
+
+            if (bccomp($valor, '0', 2) <= 0) {
+                $this->addError('estimatedValue', 'O valor do objetivo precisa ser maior que zero.');
+
+                return;
+            }
         }
 
         $investimentos = collect();
@@ -191,8 +280,6 @@ class GoalsIndex extends Component
             }
         }
 
-        $membro = $this->memberId !== '' && $this->membros()->contains('id', $this->memberId) ? $this->memberId : null;
-
         $campos = [
             'name' => $dados['name'],
             'estimated_value' => $valor,
@@ -207,7 +294,7 @@ class GoalsIndex extends Component
             'status' => GoalStatus::from($dados['status']),
             'notes' => $dados['notes'] ?: null,
             'member_id' => $membro,
-            'is_private' => $membro !== null && $this->isPrivate,
+            'is_private' => $privado,
         ];
 
         if ($this->editingId !== null) {
@@ -224,7 +311,173 @@ class GoalsIndex extends Component
 
         $this->syncInvestments($objetivo, $ligadoAInvestimento ? $investimentos->pluck('id')->all() : null);
 
+        if ($this->isRetirement) {
+            // O dono e a privacidade já estão no objetivo: o custo médio é refeito com eles (a regra guarda a foto).
+            app(RetirementGoalService::class)->saveRule($objetivo->fresh(), $this->retirementFields());
+        } else {
+            GoalRetirementRule::query()->where('goal_id', $objetivo->id)->delete();
+        }
+
         $this->showForm = false;
+    }
+
+    // ------------------------------------------------------------------ aposentadoria
+
+    /** @return array<string, array<int, mixed>> */
+    private function retirementRules(): array
+    {
+        if (! $this->isRetirement) {
+            return [];
+        }
+
+        $manualCusto = $this->retCostSource === RetirementCostSource::Manual->value;
+        $manualTaxa = $this->retRateSource === RetirementRateSource::Manual->value;
+
+        return [
+            'retCostSource' => ['required', Rule::enum(RetirementCostSource::class)],
+            'retManualCost' => [$manualCusto ? 'required' : 'nullable', 'string', 'max:20', 'regex:/^[0-9.,\s]*$/'],
+            'retExtraPercent' => ['required', 'string', 'max:8', 'regex:/^\d+([.,]\d{1,2})?$/'],
+            'retRateSource' => ['required', Rule::enum(RetirementRateSource::class)],
+            'retManualRate' => [$manualTaxa ? 'required' : 'nullable', 'string', 'max:8', 'regex:/^\d+([.,]\d{1,4})?$/'],
+            'retTax' => ['required', 'string', 'max:6', 'regex:/^\d+([.,]\d{1,2})?$/'],
+            'retSafety' => ['required', 'string', 'max:6', 'regex:/^\d+([.,]\d{1,2})?$/'],
+        ];
+    }
+
+    /**
+     * Os campos da regra, já em formato de banco. Só chame depois de validar (ou com `retirementInputs`, que confere sozinho).
+     *
+     * @return array<string, mixed>
+     */
+    private function retirementFields(): array
+    {
+        $custo = RetirementCostSource::from($this->retCostSource);
+        $taxa = RetirementRateSource::from($this->retRateSource);
+
+        return [
+            'cost_source' => $custo,
+            'manual_cost' => $custo === RetirementCostSource::Manual ? Money::parse($this->retManualCost) : null,
+            'extra_percent' => RetirementCalculator::parsePercent($this->retExtraPercent),
+            'rate_source' => $taxa,
+            'manual_monthly_rate' => $taxa === RetirementRateSource::Manual ? RetirementCalculator::parsePercent($this->retManualRate) : null,
+            'tax_percent' => RetirementCalculator::parsePercent($this->retTax),
+            'safety_percent' => RetirementCalculator::parsePercent($this->retSafety),
+        ];
+    }
+
+    /**
+     * Confere o que está no formulário da aposentadoria sem lançar erro (o aviso "Ao salvar" roda a cada tecla) e devolve os campos prontos,
+     * ou nulo se algum valor ainda não é número.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function retirementInputs(): ?array
+    {
+        $custo = RetirementCostSource::tryFrom($this->retCostSource);
+        $taxa = RetirementRateSource::tryFrom($this->retRateSource);
+
+        if ($custo === null || $taxa === null) {
+            return null;
+        }
+
+        if ($custo === RetirementCostSource::Manual && ($this->retManualCost === '' || preg_match('/^[0-9.,\s]+$/', $this->retManualCost) !== 1)) {
+            return null;
+        }
+
+        $extra = RetirementCalculator::parsePercent($this->retExtraPercent);
+        $ir = RetirementCalculator::parsePercent($this->retTax);
+        $margem = RetirementCalculator::parsePercent($this->retSafety);
+        $manual = $taxa === RetirementRateSource::Manual ? RetirementCalculator::parsePercent($this->retManualRate) : null;
+
+        if ($extra === null || $ir === null || $margem === null || ($taxa === RetirementRateSource::Manual && $manual === null)) {
+            return null;
+        }
+
+        return ['custo' => $custo, 'taxa' => $taxa, 'extra' => $extra, 'ir' => $ir, 'margem' => $margem, 'manual' => $manual];
+    }
+
+    /** A conta da aposentadoria com o que está no formulário (a mesma do serviço que grava), ou nulo se não dá para calcular. */
+    private function retirementPreview(?string $membro, bool $privado): ?array
+    {
+        $in = $this->retirementInputs();
+
+        if ($in === null) {
+            return null;
+        }
+
+        return app(RetirementGoalService::class)->preview(
+            $in['custo'],
+            $in['custo'] === RetirementCostSource::Manual ? Money::parse($this->retManualCost) : null,
+            $in['extra'],
+            $in['taxa'],
+            $in['manual'],
+            $in['ir'],
+            $in['margem'],
+            $membro,
+            $privado,
+        );
+    }
+
+    /** Por que a conta não saiu, em linguagem de quem preenche. */
+    private function retirementProblem(?string $membro, bool $privado): string
+    {
+        $in = $this->retirementInputs();
+
+        if ($in === null) {
+            return 'Confira os números da aposentadoria: todos precisam ser valores válidos.';
+        }
+
+        if (bccomp(bcadd($in['ir'], $in['margem'], 2), '100', 2) >= 0) {
+            return 'O imposto de renda e a margem de segurança, somados, precisam ficar abaixo de 100%.';
+        }
+
+        $service = app(RetirementGoalService::class);
+
+        if ($service->monthlyRate($in['taxa'], $in['manual']) === null) {
+            return $in['taxa'] === RetirementRateSource::Selic
+                ? 'A Selic de hoje ainda não está disponível. Informe uma taxa ou tente de novo mais tarde.'
+                : 'Informe um rendimento ao mês maior que zero.';
+        }
+
+        if ($in['custo']->isAverage() && bccomp($service->averageCost($in['custo'], $membro, $privado), '0', 2) <= 0) {
+            return 'Ainda não há gastos nos meses fechados para calcular a média. Informe o custo de vida à mão.';
+        }
+
+        return 'O custo de vida precisa ser maior que zero.';
+    }
+
+    /** @return list<string> o passo a passo do valor calculado, para o quadro "Ao salvar" */
+    private function retirementLines(array $conta): array
+    {
+        $plano = $conta['plan'];
+        $custo = RetirementCostSource::from($this->retCostSource);
+        $extra = (float) $plano['extra_percent'];
+        $origem = $custo === RetirementCostSource::Manual
+            ? 'valor informado'
+            : ($custo === RetirementCostSource::AverageEssential ? 'média dos gastos essenciais dos meses fechados' : 'média de tudo o que foi gasto nos meses fechados, sem aportes');
+
+        $linhas = [];
+        $linhas[] = 'Custo de vida de '.Money::format($plano['base_cost']).' por mês ('.$origem.')'
+            .($extra > 0 ? ', mais '.$this->pct($plano['extra_percent'], 2).'%' : '')
+            .': renda líquida desejada de '.Money::format($plano['desired_net']).' por mês.';
+
+        $linhas[] = 'Rendimento considerado: '.$this->pct($plano['monthly_rate_percent'], 4).'% ao mês'
+            .($conta['annual_selic'] !== null ? ' (Selic de hoje, '.$this->pct($conta['annual_selic'], 2).'% ao ano)' : ' (taxa informada)')
+            .'. Tirando '.$this->pct($plano['haircut_percent'], 2).'% do rendimento (imposto de renda e margem de segurança), sobram '.$this->pct($plano['net_rate_percent'], 4).'% ao mês.';
+
+        $linhas[] = 'Montante necessário: '.Money::format($plano['amount']).'. Ele rende '.Money::format($plano['gross_needed']).' por mês; '
+            .Money::format($plano['deductions']).' ficam com o imposto e a margem, e '.Money::format($plano['desired_net']).' chegam líquidos.';
+
+        if ($conta['annual_selic'] !== null) {
+            $linhas[] = 'O valor acompanha a Selic: quando a taxa mudar, o Cerne refaz o valor do objetivo sozinho.';
+        }
+
+        return $linhas;
+    }
+
+    private function pct(string $valor, int $casas): string
+    {
+        return number_format((float) $valor, $casas, ',', '.');
     }
 
     /**
@@ -320,10 +573,24 @@ class GoalsIndex extends Component
             return [];
         }
 
-        $valor = Money::parse($this->estimatedValue);
+        $linhasAposentadoria = [];
 
-        if (bccomp($valor, '0', 2) <= 0 || preg_match('/^[0-9.,\s]+$/', $this->estimatedValue) !== 1) {
-            return [];
+        if ($this->isRetirement) {
+            $membroDaConta = $this->memberId !== '' && $this->membros()->contains('id', $this->memberId) ? $this->memberId : null;
+            $conta = $this->retirementPreview($membroDaConta, $membroDaConta !== null && $this->isPrivate);
+
+            if ($conta === null) {
+                return [$this->retirementProblem($membroDaConta, $membroDaConta !== null && $this->isPrivate)];
+            }
+
+            $valor = $conta['plan']['amount'];
+            $linhasAposentadoria = $this->retirementLines($conta);
+        } else {
+            $valor = Money::parse($this->estimatedValue);
+
+            if (bccomp($valor, '0', 2) <= 0 || preg_match('/^[0-9.,\s]+$/', $this->estimatedValue) !== 1) {
+                return [];
+            }
         }
 
         $investimentos = $this->linkType === 'investment' && $this->linkedInvestmentIds !== [] ? InvestmentRecord::query()->whereIn('id', $this->linkedInvestmentIds)->get() : collect();
@@ -340,7 +607,7 @@ class GoalsIndex extends Component
         $objetivo->setRelation('investments', $investimentos);
         $objetivo->setRelation('linkedDebt', $consorcio);
 
-        $linhas = [];
+        $linhas = $linhasAposentadoria;
         $pct = number_format($objetivo->progressPercentage(), 1, ',', '.').'%';
 
         if ($investimentos->isNotEmpty()) {
@@ -406,8 +673,25 @@ class GoalsIndex extends Component
             ->byPriority()
             ->withContributionTotal()
             ->withInvestmentCount()
-            ->with('member', 'investments', 'linkedDebt')
+            ->with('member', 'investments', 'linkedDebt', 'retirementRule')
             ->get();
+    }
+
+    /**
+     * A conta de cada objetivo de aposentadoria da lista, pela foto guardada na regra (mesma conta do serviço): renda líquida desejada,
+     * rendimento e montante. Sem consulta a lançamentos.
+     *
+     * @return array<string, array<string, string>>
+     */
+    public function getRetirementPlansProperty(): array
+    {
+        return $this->goals->filter(fn (Goal $g) => $g->retirementRule !== null)->mapWithKeys(function (Goal $g) {
+            $regra = $g->retirementRule;
+            $base = $regra->cost_source === RetirementCostSource::Manual ? (string) $regra->manual_cost : (string) $regra->base_cost;
+            $plano = $regra->monthly_rate === null ? null : RetirementCalculator::plan($base, (string) $regra->extra_percent, (string) $regra->monthly_rate, (string) $regra->tax_percent, (string) $regra->safety_percent);
+
+            return $plano === null ? [] : [$g->id => $plano + ['selic' => $regra->rate_source === RetirementRateSource::Selic ? '1' : '0']];
+        })->all();
     }
 
     /** @return Collection<int, Goal> */
@@ -417,7 +701,7 @@ class GoalsIndex extends Component
             ->where('status', GoalStatus::Achieved)
             ->withContributionTotal()
             ->withInvestmentCount()
-            ->with('member', 'investments')
+            ->with('member', 'investments', 'retirementRule')
             ->get();
     }
 
@@ -456,6 +740,10 @@ class GoalsIndex extends Component
             'consorcios' => $this->showForm ? $this->consorcios() : collect(),
             'metodos' => FundingMethod::options(),
             'goalConsequence' => $this->goalConsequence(),
+            'retirementPlans' => $this->retirementPlans,
+            'costSources' => RetirementCostSource::options(),
+            'selicAnnual' => app(\App\Services\SelicRateService::class)->latestAnnual(),
+            'selicMonthly' => app(\App\Services\SelicRateService::class)->monthlyPercent(),
             // Ritmo real x planejado, medido em uma consulta para a lista toda (GoalPaceService::forGoals); só os atrasados trazem a faixa.
             'ritmos' => app(GoalPaceService::class)->forGoals($this->goals),
             'paceService' => app(GoalPaceService::class),

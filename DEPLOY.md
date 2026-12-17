@@ -369,3 +369,13 @@ O recurso fica atrás de `CERNE_CARE_ENABLED` (padrão desligado). Antes de liga
 - **Leitura da simulação por IA:** usa a mesma `ANTHROPIC_API_KEY` e a fila do banco da importação de apólices (`ExtractLeadQuoteJob`). Teto por profissional e por dia: `CERNE_LEAD_QUOTE_READS_PER_DAY` (20). O resultado fica no anexo e só vira cotação quando o profissional confere e salva.
 - **Leads de renovação:** `leads-de-renovacao` (07:30) cria um lead para cada apólice de cliente que vence (ou faz aniversário, quando não tem vencimento) nos próximos `CERNE_LEAD_RENEWAL_DAYS` dias (45), com o primeiro contato marcado `CERNE_LEAD_RENEWAL_CONTACT_DAYS` dias (30) antes da data. Idempotente por índice único (`leads.automation_key` por profissional). A venda cruzada não é automática: vira sugestão na tela de Leads (tipos em `cerne.lead_automation.cross_sell_types`).
 - **Métricas:** `/leads/metricas`, calculadas no banco sobre os contatos que entraram no período; sem rotina agendada.
+
+## Aposentadoria e a meta Selic (primeira publicação)
+
+O objetivo de aposentadoria usa a meta Selic do Banco Central, buscada todo dia às 03:02 pela rotina `selic`. Depois do `migrate` da primeira publicação a tabela `selic_rates` está vazia, e a tela mostraria "A Selic de hoje ainda não foi buscada" até a primeira rodada. Para não esperar a madrugada, rode uma vez no servidor:
+
+```bash
+php artisan cerne:update-selic
+```
+
+O `cerne:check` avisa (sem travar) quando a taxa mais recente passa de 7 dias. O servidor precisa alcançar `api.bcb.gov.br` (o mesmo tipo de saída que as cotações de moedas já usam).
