@@ -98,6 +98,16 @@ Schedule::call(function (): void {
     logger()->info('Meta Selic', $r ?? ['falhou' => true]);
 })->dailyAt('03:02')->name('selic')->withoutOverlapping();
 
+// CDI do dia e IPCA mensal (Banco Central): estimam o rendimento de investimento pós-fixado ligado a um objetivo (MarketIndexService). Idempotente: índice único por data e por mês.
+Schedule::call(function () {
+    $r = app(\App\Services\Market\MarketIndexService::class)->update();
+
+    logger()->info('Índices de mercado', $r);
+})->dailyAt('03:04')->name('indices-de-mercado')->withoutOverlapping();
+
+// Cotas de fechamento dos fundos cadastrados (CVM, dados abertos). Nunca abre subprocesso (proc_open não existe na hospedagem): chama o comando por Artisan::call.
+Schedule::call(fn () => Artisan::call('cerne:update-fund-quotes'))->dailyAt('04:40')->name('cotas-de-fundos')->withoutOverlapping();
+
 // Investimentos: foto mensal da carteira, no dia 1.
 Schedule::call(function (): void {
     $criadas = app(InvestmentSnapshotService::class)->captureMonth();

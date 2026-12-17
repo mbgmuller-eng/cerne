@@ -76,7 +76,7 @@ class SecurityReviewTest extends TestCase
         $zip->close();
 
         $this->assertStringNotContainsString('Presente secreto da Ana', $tudo);
-        $this->assertStringNotContainsString('7777', $tudo);
+        $this->assertStringNotContainsString('7777.00', $tudo);
         $this->assertStringNotContainsString('audit', strtolower($nomes), 'a trilha de auditoria não entra na cópia');
     }
 

@@ -105,6 +105,9 @@ class TenancyCoverageTest extends TestCase
 
         // Dado público de mercado, igual para todo mundo.
         \App\Models\SelicRate::class => 'meta Selic diária do Banco Central — dado público de mercado, sem dono; a rotina escreve e o cálculo da aposentadoria lê',
+        \App\Models\CdiRate::class => 'CDI diário do Banco Central — dado público de mercado, sem dono; a rotina escreve e a estimativa de rendimento dos objetivos lê',
+        \App\Models\IpcaRate::class => 'IPCA mensal do Banco Central — dado público de mercado, sem dono; a rotina escreve e a estimativa de rendimento dos objetivos lê',
+        \App\Models\FundQuote::class => 'cota de fechamento mensal de fundos, da CVM (dados abertos) — dado público, sem dono; só dos CNPJs cadastrados; a rotina escreve e a estimativa de rendimento dos objetivos lê',
         CurrencyRate::class => 'cotação diária de USDT, BTC e ETH em reais — dado público de mercado, sem dono; a rotina escreve e o preço dos investimentos lê',
 
         // Vínculos consultor-cliente: ligam dois usuários, sem profile_id.

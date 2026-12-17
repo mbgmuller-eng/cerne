@@ -256,7 +256,16 @@
                         <div wire:key="investment-field-return-rate">
                             <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">Taxa contratada</label>
                             <input type="text" wire:model="investmentReturnRate" class="input mt-1.5" placeholder="Ex.: CDI 108%">
-                            <p class="mt-1 text-xs text-slate-400">Texto livre exibido na lista. Não entra em nenhum cálculo.</p>
+                            <p class="mt-1 text-xs text-slate-400">Aparece na lista e alimenta a previsão dos objetivos ligados a este investimento quando o Cerne a entende: "13,5% a.a.", "CDI 108%", "CDI + 2%" ou "IPCA + 6%".</p>
+                        </div>
+
+                    @endif
+                    @if (in_array($investmentAssetClass, ['fundo', 'fundo_infra'], true))
+                        <div wire:key="investment-field-fund-cnpj">
+                            <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">CNPJ do fundo <span class="font-normal text-slate-400">(opcional)</span></label>
+                            <input type="text" wire:model="investmentFundCnpj" inputmode="numeric" class="input mt-1.5" placeholder="00.000.000/0000-00" data-fund-cnpj>
+                            <p class="mt-1 text-xs text-slate-400">Com o CNPJ, o Cerne busca o histórico de cotas do fundo na CVM e, nos objetivos ligados a ele, mostra em quanto tempo chega no ritmo que o fundo vem rendendo. É estimativa, não promessa.</p>
+                            @error('investmentFundCnpj') <p class="mt-1 text-xs text-red-700 dark:text-red-400">{{ $message }}</p> @enderror
                         </div>
                     @endif
                 </div>

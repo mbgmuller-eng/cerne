@@ -26,7 +26,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable([
     'profile_id', 'member_id', 'sector', 'asset_class', 'reserve_type', 'ticker', 'name', 'institution',
     'currency', 'native_amount', 'invested_native', 'realized_native', 'current_amount', 'invested_amount', 'realized_amount', 'average_price', 'quantity', 'current_price', 'price_date', 'purchase_date',
-    'maturity_date', 'return_rate', 'return_rate_type', 'broker_account_id', 'source',
+    'maturity_date', 'return_rate', 'return_rate_type', 'fund_cnpj', 'broker_account_id', 'source',
     'external_asset_id', 'is_locked_by_sync', 'is_active', 'notes', 'source_document_id',
     'created_by_user_id', 'is_private',
 ])]

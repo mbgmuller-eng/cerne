@@ -126,6 +126,9 @@
                         @php($retorno = $objetivo->expectedReturn())
                         @if ($retorno !== null && $retorno['rate'] !== null)
                             <p class="mt-1 text-xs text-slate-500 dark:text-slate-400" data-goal-return>Rendimento considerado: {{ $retorno['text'] }}. É uma estimativa: o rendimento real pode ser diferente.</p>
+                            @if (($cenarios = $objetivo->returnScenarios()) !== null)
+                                <p class="mt-1 text-xs text-slate-500 dark:text-slate-400" data-goal-return-scenarios>{{ \App\Livewire\Goals\GoalsIndex::returnScenarioLine($objetivo, $cenarios) }}</p>
+                            @endif
                         @elseif ($retorno !== null && $retorno['problem'] !== null)
                             <p class="mt-1 text-xs text-amber-700 dark:text-amber-400" data-goal-return-problem>{{ $retorno['problem'] }}</p>
                         @endif

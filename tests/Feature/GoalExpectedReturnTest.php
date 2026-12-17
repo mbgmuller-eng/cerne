@@ -184,7 +184,7 @@ class GoalExpectedReturnTest extends TestCase
         self::assertStringContainsString('média dos 2 investimentos ligados', $retorno['text']);
     }
 
-    public function test_investimento_ligado_com_taxa_em_cdi_nao_e_chutado(): void
+    public function test_investimento_em_cdi_sem_o_cdi_guardado_nao_e_chutado(): void
     {
         $a = $this->investimento('CDB Alfa', '30000.00', ['return_rate' => 'CDI 108%']);
         $g = $this->objetivo(['installment_amount' => '1000.00', 'return_source' => GoalReturnSource::Investment]);
@@ -194,7 +194,7 @@ class GoalExpectedReturnTest extends TestCase
         $retorno = $g->expectedReturn();
 
         self::assertNull($retorno['rate']);
-        self::assertStringContainsString('depende do CDI ou do IPCA', $retorno['problem']);
+        self::assertStringContainsString('ainda não tem o CDI de hoje', $retorno['problem']);
         // Sem taxa, a previsão segue só com o que a pessoa guarda (nada de chute).
         self::assertSame(470, $g->forecast()['months']);
     }

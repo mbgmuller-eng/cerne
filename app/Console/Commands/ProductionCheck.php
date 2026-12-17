@@ -112,6 +112,9 @@ class ProductionCheck extends Command
         $this->item('Meta Selic em dia (aposentadoria)', app(\App\Services\SelicRateService::class)->isFresh(),
             'Sem a taxa dos últimos 7 dias, o valor necessário do objetivo de aposentadoria usa uma Selic antiga. Rode php artisan cerne:update-selic e confira o agendador.', aviso: true);
 
+        $this->item('CDI e IPCA em dia (estimativa dos objetivos)', app(\App\Services\Market\MarketIndexService::class)->isFresh(),
+            'Sem o CDI dos últimos 7 dias e o IPCA do último mês, investimento em CDI ou IPCA ligado a um objetivo não gera estimativa. Rode php artisan cerne:update-indexes e confira o agendador.', aviso: true);
+
         $this->secao('Erros');
         $this->item('Acompanhamento de erros ligado', (bool) config('cerne.error_tracking.enabled'),
             'Com ERROR_TRACKING desligado nenhum erro é anotado e o relatório diário sai vazio.');

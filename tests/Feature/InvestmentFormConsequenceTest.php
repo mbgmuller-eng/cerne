@@ -132,7 +132,7 @@ class InvestmentFormConsequenceTest extends TestCase
             ->assertSee('Só identifica o ativo na lista. Não busca cotação automática.')
             ->assertSee('Em ativo com cotas, é a data da primeira compra. Sem data, vale hoje.')
             ->assertSee('Base do cálculo do ganho. Se vazio, o ganho começa em zero.')
-            ->assertSee('Texto livre exibido na lista. Não entra em nenhum cálculo.');
+            ->assertSee('Aparece na lista e alimenta a previsão dos objetivos ligados a este investimento');
     }
 
     public function test_comprar_e_vender_explicam_o_efeito_no_valor_do_ativo(): void

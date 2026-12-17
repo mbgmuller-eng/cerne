@@ -9,7 +9,7 @@ use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BelongsToProfile;
 use App\Models\Concerns\InvalidatesDashboard;
 use App\Models\Concerns\RespectsMemberPrivacy;
-use App\Support\Investments\InvestmentRateParser;
+use App\Services\Investments\InvestmentReturnResolver;
 use App\Support\Money;
 use App\Support\Retirement\RetirementCalculator;
 use Carbon\CarbonImmutable;
@@ -224,12 +224,13 @@ class Goal extends Model
      * Sempre ESTIMATIVA, bruta (antes do imposto de renda). Nulo quando não há rendimento a considerar: fonte "nenhum", consórcio (avança por
      * parcela) e aposentadoria (tem a regra própria, com a Selic).
      *
-     * A taxa do investimento só vale quando o Cerne a LÊ sem ambiguidade (`InvestmentRateParser`: prefixada, ao ano ou ao mês); CDI e IPCA dependem de
-     * séries que ainda não acompanhamos. Nesse caso `rate` é nulo e `problem` diz o porquê, para a tela pedir uma taxa informada em vez de chutar.
-     * Com vários investimentos, a taxa é a média ponderada pelo saldo (só os que a pessoa enxerga, como no total acumulado). Precisa de `investments`
-     * carregado (nunca consulta sozinho).
+     * A taxa do investimento vem do `InvestmentReturnResolver` e só vale quando o Cerne a LÊ: histórico de cotas do fundo na CVM (com CNPJ), ou a
+     * taxa contratada digitada (prefixada, % do CDI, CDI mais taxa, IPCA mais taxa). Do contrário `rate` é nulo e `problem` diz o porquê, para a tela
+     * pedir uma taxa informada em vez de chutar. Com vários investimentos, média ponderada pelo saldo (só os que a pessoa enxerga, como no total
+     * acumulado). `low` e `high` são o cenário conservador e o otimista: diferem da `rate` (a central) só quando a origem é o histórico de um fundo.
+     * Precisa de `investments` carregado (nunca consulta sozinho). O resultado é guardado no próprio objeto: a tela pergunta várias vezes por render.
      *
-     * @return array{rate: ?string, text: ?string, problem: ?string}|null
+     * @return array{rate: ?string, low: ?string, high: ?string, text: ?string, problem: ?string}|null
      */
     public function expectedReturn(): ?array
     {
@@ -246,44 +247,94 @@ class Goal extends Model
                 return null;
             }
 
-            return ['rate' => (string) $taxa, 'text' => self::percentText((string) $taxa).' ao mês, informado por você, antes do imposto', 'problem' => null];
+            return ['rate' => (string) $taxa, 'low' => (string) $taxa, 'high' => (string) $taxa, 'text' => self::percentText((string) $taxa).' ao mês, informado por você, antes do imposto', 'problem' => null];
         }
 
         if ($fonte !== GoalReturnSource::Investment || ! $this->relationLoaded('investments') || $this->investments->isEmpty()) {
             return null;
         }
 
-        $soma = '0';
-        $pesos = '0';
-        $leituras = [];
+        $chave = $this->investments->map(fn ($i) => $i->id.'|'.$i->current_amount.'|'.$i->return_rate.'|'.$i->fund_cnpj.'|'.$i->purchase_date)->implode(';');
 
-        foreach ($this->investments as $investimento) {
-            $lida = InvestmentRateParser::parse($investimento->return_rate);
-
-            if ($lida === null || $lida['kind'] !== 'prefixed') {
-                $porque = $lida !== null
-                    ? 'depende do CDI ou do IPCA, que o Cerne ainda não acompanha'
-                    : 'o Cerne não conseguiu ler a taxa cadastrada'.((string) $investimento->return_rate !== '' ? ' ("'.$investimento->return_rate.'")' : ', que está em branco');
-
-                return ['rate' => null, 'text' => null, 'problem' => 'Em '.$investimento->name.', '.$porque.'. Informe uma taxa ao mês ou ajuste a taxa contratada do investimento.'];
-            }
-
-            $mensal = RetirementCalculator::monthlyFromAnnual($lida['annual_percent']);
-            // Sem saldo não há peso: todos valem igual, em vez de dividir por zero.
-            $peso = bccomp((string) $investimento->current_amount, '0', 2) > 0 ? (string) $investimento->current_amount : '0.01';
-            $soma = bcadd($soma, bcmul($mensal, $peso, 8), 8);
-            $pesos = bcadd($pesos, $peso, 2);
-            $leituras[] = [$investimento->name, $lida['text']];
+        if ($this->returnCache !== null && $this->returnCache['key'] === $chave) {
+            return $this->returnCache['value'];
         }
 
-        $media = number_format((float) bcdiv($soma, $pesos, 8), 4, '.', '');
-        $origem = count($leituras) === 1
-            ? 'do investimento '.$leituras[0][0].' ('.$leituras[0][1].')'
-            : 'média dos '.count($leituras).' investimentos ligados, pelo saldo de cada um';
+        $resolvedor = app(InvestmentReturnResolver::class);
+        $pesos = '0';
+        $somas = ['central' => '0', 'low' => '0', 'high' => '0'];
+        $origens = [];
 
-        return ['rate' => $media, 'text' => self::percentText($media).' ao mês, '.$origem.', antes do imposto', 'problem' => null];
+        foreach ($this->investments as $investimento) {
+            $r = $resolvedor->resolve($investimento);
+
+            if ($r['central'] === null) {
+                $valor = ['rate' => null, 'low' => null, 'high' => null, 'text' => null, 'problem' => 'Em '.$investimento->name.', '.$r['problem'].'. Informe uma taxa ao mês ou ajuste o investimento.'];
+                $this->returnCache = ['key' => $chave, 'value' => $valor];
+
+                return $valor;
+            }
+
+            // Sem saldo não há peso: todos valem igual, em vez de dividir por zero.
+            $peso = bccomp((string) $investimento->current_amount, '0', 2) > 0 ? (string) $investimento->current_amount : '0.01';
+            $pesos = bcadd($pesos, $peso, 2);
+
+            foreach (['central', 'low', 'high'] as $cenario) {
+                $somas[$cenario] = bcadd($somas[$cenario], bcmul($r[$cenario], $peso, 8), 8);
+            }
+
+            $origens[] = [$investimento->name, $r['detail']];
+        }
+
+        $media = fn (string $soma) => number_format((float) bcdiv($soma, $pesos, 8), 4, '.', '');
+        $central = $media($somas['central']);
+        $origem = count($origens) === 1
+            ? 'do investimento '.$origens[0][0].' ('.$origens[0][1].')'
+            : 'média dos '.count($origens).' investimentos ligados, pelo saldo de cada um';
+
+        $valor = [
+            'rate' => $central, 'low' => $media($somas['low']), 'high' => $media($somas['high']),
+            'text' => self::percentText($central).' ao mês, '.$origem.', antes do imposto', 'problem' => null,
+        ];
+        $this->returnCache = ['key' => $chave, 'value' => $valor];
+
+        return $valor;
     }
 
+    /** O último resultado de `expectedReturn()` e as entradas dele (se algo mudar, a conta é refeita). @var array{key: string, value: ?array}|null */
+    private ?array $returnCache = null;
+
+    /**
+     * Os três cenários de um fundo (histórico de cotas da CVM): conservador (mês ruim típico), central (mediana) e otimista (mês bom típico).
+     * Com "quanto vou guardar por mês", em quantos meses o objetivo chega em cada um; com data-alvo, quanto guardar por mês em cada um. Nulo quando o
+     * rendimento não tem cenários (taxa contratada ou informada) ou não há o que projetar.
+     *
+     * @return list<array{label: string, rate: string, months: ?int, monthly: ?string}>|null
+     */
+    public function returnScenarios(): ?array
+    {
+        $r = $this->expectedReturn();
+
+        if ($r === null || $r['rate'] === null || ($r['low'] === $r['rate'] && $r['high'] === $r['rate']) || $this->isAchieved()) {
+            return null;
+        }
+
+        $aporte = $this->installment_amount !== null && bccomp((string) $this->installment_amount, '0', 2) > 0 ? (string) $this->installment_amount : null;
+        $meses = $this->target_date !== null && $this->target_date->isFuture() ? max(1, (int) ceil(now()->diffInMonths($this->target_date))) : null;
+
+        if ($aporte === null && $meses === null) {
+            return null;
+        }
+
+        return array_map(function (array $c) use ($aporte, $meses) {
+            return [
+                'label' => $c[0],
+                'rate' => $c[1],
+                'months' => $aporte !== null ? RetirementCalculator::monthsToReach((string) $this->estimated_value, $this->accumulated(), $aporte, $c[1]) : null,
+                'monthly' => $aporte === null && $meses !== null ? RetirementCalculator::monthlyContribution((string) $this->estimated_value, $this->accumulated(), $c[1], $meses) : null,
+            ];
+        }, [['Conservador', $r['low']], ['Central', $r['rate']], ['Otimista', $r['high']]]);
+    }
     /** "0.9500" -> "0,95%": o percentual como a pessoa o leria. */
     private static function percentText(string $valor): string
     {

@@ -147,6 +147,9 @@ class InvestmentsIndex extends Component
 
     public string $investmentReturnRate = '';
 
+    /** CNPJ do fundo (só em fundo): com ele o Cerne busca o histórico de cotas na CVM. */
+    public string $investmentFundCnpj = '';
+
     /**
      * Ao editar um ativo que já tem cotas, valor atual e investido deixam de ser digitados: vêm da posição
      * (comprar mais, vender, atualizar cotação). Deixá-los editáveis desalinharia o valor do preço médio.
@@ -581,6 +584,7 @@ class InvestmentsIndex extends Component
         $this->investmentInvestedAmount = (string) $investimento->invested_amount;
         $this->investmentPurchaseDate = $investimento->purchase_date?->toDateString() ?? '';
         $this->investmentReturnRate = (string) $investimento->return_rate;
+        $this->investmentFundCnpj = $investimento->fund_cnpj !== null ? $this->formatCnpj((string) $investimento->fund_cnpj) : '';
         $this->showInvestmentForm = true;
         $this->resetErrorBag();
     }
@@ -625,6 +629,9 @@ class InvestmentsIndex extends Component
             'investmentInvestedAmount' => ['nullable', 'numeric', 'gte:0'],
             'investmentPurchaseDate' => ['nullable', 'date'],
             'investmentReturnRate' => ['nullable', 'string', 'max:50'],
+            'investmentFundCnpj' => ['nullable', 'string', 'max:20', new \App\Rules\CpfCnpj],
+        ], messages: [
+            'investmentFundCnpj.*' => 'Informe um CNPJ de fundo válido, com 14 dígitos (ex.: 00.017.024/0001-53).',
         ], attributes: [
             'investmentName' => 'nome',
             'investmentAssetClass' => 'classe do ativo',
@@ -638,6 +645,7 @@ class InvestmentsIndex extends Component
             'investmentInvestedAmount' => 'valor investido',
             'investmentPurchaseDate' => 'data da compra',
             'investmentReturnRate' => 'taxa contratada',
+            'investmentFundCnpj' => 'CNPJ do fundo',
             'investmentReserveType' => 'conta como reserva',
             'investmentTicker' => 'ticker',
             'investmentInstitution' => 'instituição',
@@ -649,6 +657,10 @@ class InvestmentsIndex extends Component
             ? CarbonImmutable::parse($data['investmentPurchaseDate'])
             : null;
 
+        // O CNPJ só vale em fundo (de ações ou de renda fixa não há cota na CVM) e se guarda só com os 14 dígitos.
+        $digitos = preg_replace('/\D/', '', (string) ($data['investmentFundCnpj'] ?? ''));
+        $cnpjDoFundo = in_array($classe, [AssetClass::Fundo, AssetClass::FundoInfra], true) && strlen($digitos) === 14 ? $digitos : null;
+
         $base = [
             'member_id' => $membroId,
             'sector' => $classe->sector(),
@@ -659,6 +671,7 @@ class InvestmentsIndex extends Component
             'institution' => $data['investmentInstitution'] !== '' ? $data['investmentInstitution'] : null,
             'purchase_date' => $dataCompra,
             'return_rate' => $data['investmentReturnRate'] !== '' ? $data['investmentReturnRate'] : null,
+            'fund_cnpj' => $cnpjDoFundo,
             'is_private' => $this->investmentIsPrivate,
         ];
 
@@ -737,6 +750,15 @@ class InvestmentsIndex extends Component
             ]);
         }
 
+        // Fundo novo (ou CNPJ novo): busca o histórico de cotas na CVM em segundo plano. Falhar aqui nunca desfaz o cadastro.
+        if ($cnpjDoFundo !== null && ! \App\Models\FundQuote::query()->where('fund_cnpj', $cnpjDoFundo)->exists()) {
+            try {
+                \App\Jobs\SyncFundQuotesJob::dispatch($cnpjDoFundo);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
         session()->flash('status', $editando ? 'Investimento atualizado.' : 'Investimento cadastrado.');
         $this->showInvestmentForm = false;
         $this->resetInvestmentForm();
@@ -759,7 +781,7 @@ class InvestmentsIndex extends Component
         $this->reset(
             'editingInvestmentId', 'investmentName', 'investmentTicker', 'investmentAssetClass', 'investmentReserveType', 'investmentInstitution',
             'investmentMemberId', 'investmentIsPrivate', 'investmentCurrentAmount', 'investmentNativeAmount', 'investmentInvestedNative', 'investmentValueDate', 'investmentInvestedAmount',
-            'investmentQuantity', 'investmentUnitPrice', 'investmentPurchaseDate', 'investmentReturnRate', 'investmentHasPosition',
+            'investmentQuantity', 'investmentUnitPrice', 'investmentPurchaseDate', 'investmentReturnRate', 'investmentFundCnpj', 'investmentHasPosition',
         );
         $this->resetErrorBag();
     }
@@ -769,6 +791,12 @@ class InvestmentsIndex extends Component
      * member_id de outro perfil passaria direto (mesmo raciocínio de
      * CashFlowIndex::validarMembro / AccountsIndex::resolveMembro).
      */
+    /** "00017024000153" -> "00.017.024/0001-53". */
+    private function formatCnpj(string $digitos): string
+    {
+        return preg_match('/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/', $digitos, $m) === 1 ? "{$m[1]}.{$m[2]}.{$m[3]}/{$m[4]}-{$m[5]}" : $digitos;
+    }
+
     private function resolveMembro(string $memberId): string
     {
         $membro = ProfileMember::query()

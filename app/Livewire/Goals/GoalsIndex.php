@@ -804,7 +804,36 @@ class GoalsIndex extends Component
             return [$retorno['problem']];
         }
 
-        return ['Rendimento considerado: '.$retorno['text'].'. É uma estimativa: o rendimento real pode ser diferente, e o imposto de renda não está descontado.'];
+        $linhas = ['Rendimento considerado: '.$retorno['text'].'. É uma estimativa: o rendimento real pode ser diferente, e o imposto de renda não está descontado.'];
+
+        if (($cenarios = $objetivo->returnScenarios()) !== null) {
+            $linhas[] = self::returnScenarioLine($objetivo, $cenarios);
+        }
+
+        return $linhas;
+    }
+
+    /**
+     * Os três cenários de um fundo em uma frase (a mesma na lista e no "Ao salvar"): em que mês chega guardando o valor combinado ou quanto guardar por
+     * mês até a data. É o que o fundo vem rendendo, não uma promessa.
+     *
+     * @param  list<array{label: string, rate: string, months: ?int, monthly: ?string}>  $cenarios
+     */
+    public static function returnScenarioLine(Goal $objetivo, array $cenarios): string
+    {
+        if ($cenarios[0]['months'] !== null) {
+            $partes = collect($cenarios)->map(function (array $c) {
+                $chegada = $c['months'] >= \App\Support\Retirement\RetirementCalculator::TOO_LONG_MONTHS ? 'só depois de 50 anos' : ($c['months'] === 0 ? 'já chega' : 'chega em '.now()->addMonthsNoOverflow($c['months'])->format('m/Y'));
+
+                return mb_strtolower($c['label']).' ('.rtrim(rtrim(number_format((float) $c['rate'], 4, ',', '.'), '0'), ',').'% ao mês), '.$chegada;
+            })->implode('; ');
+
+            return 'Guardando '.Money::format((string) $objetivo->installment_amount).' por mês, pelo que o fundo vem rendendo: '.$partes.'.';
+        }
+
+        $partes = collect($cenarios)->map(fn (array $c) => mb_strtolower($c['label']).' ('.rtrim(rtrim(number_format((float) $c['rate'], 4, ',', '.'), '0'), ',').'% ao mês), '.Money::format((string) $c['monthly']).' por mês')->implode('; ');
+
+        return 'Para chegar até '.$objetivo->target_date->format('d/m/Y').', pelo que o fundo vem rendendo: '.$partes.'.';
     }
 
     // ------------------------------------------------------------------ leitura
