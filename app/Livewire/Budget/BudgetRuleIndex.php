@@ -185,29 +185,15 @@ class BudgetRuleIndex extends Component
             : ($gravados === 1 ? '1 objetivo atualizado' : $gravados.' objetivos atualizados').' com o valor sugerido por mês.');
     }
 
-    /** @return array<string, mixed>|null */
-    private function goalItem(array $relatorio): ?array
-    {
-        foreach ($relatorio['areas']['investment']['groups'] as $grupo) {
-            foreach ($grupo['items'] as $item) {
-                if ($item['kind'] === 'goals') {
-                    return $item;
-                }
-            }
-        }
-
-        return null;
-    }
-
     private function goalPool(array $relatorio): ?string
     {
-        return $this->goalItem($relatorio)['target'] ?? null;
+        return GoalAllocationService::poolFrom($relatorio);
     }
 
     /** @return list<Goal> */
     private function goalsForAllocation(): array
     {
-        return Goal::query()->active()->byPriority()->withContributionTotal()->withInvestmentCount()->with('investments', 'linkedDebt')->get()->all();
+        return GoalAllocationService::goalsForAllocation();
     }
 
     // ------------------------------------------------------------------ tela

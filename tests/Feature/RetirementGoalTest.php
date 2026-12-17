@@ -74,7 +74,7 @@ class RetirementGoalTest extends TestCase
     private function formulario(array $campos = [])
     {
         $tela = Livewire::test(GoalsIndex::class)->call('openForm')
-            ->set('name', 'Aposentadoria')->set('isRetirement', true)
+            ->set('name', 'Aposentadoria')->set('isRetirement', true)->set('targetDate', now()->addYears(10)->toDateString())
             ->set('retCostSource', 'manual')->set('retManualCost', '10800,00')->set('retExtraPercent', '30')
             ->set('retRateSource', 'manual')->set('retManualRate', '1,08');
 

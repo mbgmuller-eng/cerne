@@ -9,6 +9,7 @@ use App\Models\Concerns\BelongsToProfile;
 use App\Models\Concerns\InvalidatesDashboard;
 use App\Models\Concerns\RespectsMemberPrivacy;
 use App\Support\Money;
+use App\Support\Retirement\RetirementCalculator;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -192,6 +193,12 @@ class Goal extends Model
         }
 
         $meses = max(1, (int) ceil(now()->diffInMonths($this->target_date)));
+
+        // Aposentadoria: o que já está guardado e cada aporte rendem a taxa da regra (juros sobre juros) até a data, sem retirar nada. Só vale com a
+        // regra CARREGADA (`with('retirementRule')`): quem percorre objetivos já a carrega, e sem ela a conta cairia na divisão simples sem avisar.
+        if ($this->relationLoaded('retirementRule') && $this->retirementRule?->monthly_rate !== null) {
+            return RetirementCalculator::monthlyContribution((string) $this->estimated_value, $this->accumulated(), (string) $this->retirementRule->monthly_rate, $meses);
+        }
 
         return Money::parse(bcdiv($this->remaining(), (string) $meses, 2));
     }

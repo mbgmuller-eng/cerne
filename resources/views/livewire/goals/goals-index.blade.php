@@ -92,10 +92,33 @@
                     @if ($plano = $retirementPlans[$objetivo->id] ?? null)
                         <p class="mt-2 text-xs text-slate-500 dark:text-slate-400" data-goal-retirement>
                             Aposentadoria: renda líquida de {{ Money::format($plano['desired_net']) }} por mês, com rendimento de {{ number_format((float) $plano['monthly_rate_percent'], 4, ',', '.') }}% ao mês{{ $plano['selic'] === '1' ? ' (Selic de hoje)' : '' }}, depois de tirar {{ number_format((float) $plano['haircut_percent'], 2, ',', '.') }}% de imposto e margem. O valor do objetivo é refeito sozinho{{ $plano['selic'] === '1' ? ' quando a Selic muda' : ' quando o custo de vida muda' }}.
+                            @if ((float) $plano['extra_percent'] <= 0)
+                                <span class="text-amber-700 dark:text-amber-400" data-retirement-inflation-warning>{{ \App\Livewire\Goals\GoalsIndex::INFLATION_WARNING }}</span>
+                            @endif
                         </p>
+
+                        @if (($mensalAposentadoria = $objetivo->monthlyNeeded()) !== null)
+                            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400" data-retirement-contribution>
+                                @if (bccomp($mensalAposentadoria, '0', 2) > 0)
+                                    Para chegar lá em {{ $objetivo->target_date->format('m/Y') }}, guarde cerca de {{ Money::format($mensalAposentadoria) }} por mês. A conta considera o que já está guardado e cada aporte rendendo a mesma taxa, sem retirar nada até lá.
+                                @else
+                                    O que já está guardado, só rendendo, chega ao montante até {{ $objetivo->target_date->format('m/Y') }}: não é preciso guardar mais por mês.
+                                @endif
+                            </p>
+                        @elseif ($objetivo->target_date === null)
+                            <p class="mt-1 text-xs text-amber-700 dark:text-amber-400" data-retirement-no-date>Informe a data da aposentadoria (Editar) para o Cerne calcular quanto guardar por mês.</p>
+                        @endif
+
+                        @if ($falta = $retirementShortfalls[$objetivo->id] ?? null)
+                            <div class="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-800 ring-1 ring-red-200 dark:bg-red-500/10 dark:text-red-300 dark:ring-red-500/20" data-retirement-shortfall>
+                                <strong class="font-medium">Ajuste necessário.</strong> {{ \App\Services\RetirementFundingService::line($falta) }}
+                                <a href="{{ route('budget.index') }}" class="underline">Abrir a regra de orçamento</a>
+                                <span class="block mt-1">O Cerne repete este aviso a cada 7 dias, para você e para o seu consultor, até a regra ou o objetivo ser ajustado.</span>
+                            </div>
+                        @endif
                     @endif
 
-                    @if ($previsao = $objetivo->forecastLine())
+                    @if (! $objetivo->retirementRule && ($previsao = $objetivo->forecastLine()))
                         <p @class(['mt-2 text-xs', 'text-slate-500 dark:text-slate-400' => $objetivo->forecast()['on_track'] !== false, 'text-amber-700 dark:text-amber-400' => $objetivo->forecast()['on_track'] === false]) data-goal-forecast>{{ $previsao }}</p>
                     @endif
 
@@ -189,7 +212,7 @@
                                 <p class="px-2 py-1.5 text-sm text-slate-500 dark:text-slate-400">Nenhum investimento ativo para ligar.</p>
                             @endforelse
                         </div>
-                        <p class="mt-1 text-xs text-slate-400">O quanto já guardou é a soma dos saldos dos marcados. O mesmo investimento pode servir a mais de um objetivo: o saldo inteiro conta em cada um.</p>
+                        <p class="mt-1 text-xs text-slate-400">O quanto já guardou é a soma dos saldos dos marcados. O mesmo investimento pode servir a mais de um objetivo: o saldo inteiro conta em cada um.@if ($isRetirement) Na aposentadoria, marque os investimentos que já fazem parte dela: o saldo deles entra na conta de quanto ainda falta guardar por mês.@endif</p>
                         @error('linkedInvestmentIds') <p class="mt-1 text-xs text-red-700 dark:text-red-400">{{ $message }}</p> @enderror
                     </div>
                 @elseif ($linkType === 'debt')
@@ -234,6 +257,9 @@
                                 <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">Renda a mais que o custo (%)</label>
                                 <input type="text" wire:model.live.blur="retExtraPercent" inputmode="decimal" class="input mt-1.5" placeholder="Ex.: 30" data-ret-extra>
                                 <p class="mt-1 text-xs text-slate-400">Folga para imprevistos, oportunidades e aumento de custos. Com 0, a renda é só o custo de vida.</p>
+                                @if (trim($retExtraPercent) === '' || (float) str_replace(',', '.', $retExtraPercent) <= 0)
+                                    <p class="mt-1 text-xs text-amber-700 dark:text-amber-400" data-retirement-inflation-warning>{{ \App\Livewire\Goals\GoalsIndex::INFLATION_WARNING }}</p>
+                                @endif
                                 @error('retExtraPercent') <p class="mt-1 text-xs text-red-700 dark:text-red-400">{{ $message }}</p> @enderror
                             </div>
 
@@ -280,9 +306,20 @@
                     </div>
                 @endif
                 <div>
-                    <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">Data-alvo <span class="font-normal text-slate-400">(opcional)</span></label>
-                    <input type="date" wire:model.live="targetDate" class="input mt-1.5">
-                    <p class="mt-1 text-xs text-slate-400">Com a data, o Cerne calcula quanto guardar por mês.</p>
+                    @if ($isRetirement)
+                        <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">Data da aposentadoria</label>
+                        <input type="date" wire:model.live="targetDate" class="input mt-1.5" data-retirement-date>
+                        <p class="mt-1 text-xs text-slate-400">Com a data, o Cerne calcula quanto guardar por mês até lá.</p>
+                        @if (($retirementAge['age'] ?? null) !== null)
+                            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400" data-retirement-age>{{ $retirementAge['name'] ?? 'Você' }} terá {{ $retirementAge['age'] }} anos nesta data.</p>
+                        @elseif (($retirementAge['hasBirthdate'] ?? true) === false)
+                            <p class="mt-1 text-xs text-amber-700 dark:text-amber-400" data-retirement-birthdate-missing>Cadastre a data de nascimento em <a href="{{ route('my-account') }}" class="underline">Minha conta</a> para ver a idade na aposentadoria.</p>
+                        @endif
+                    @else
+                        <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">Data-alvo <span class="font-normal text-slate-400">(opcional)</span></label>
+                        <input type="date" wire:model.live="targetDate" class="input mt-1.5">
+                        <p class="mt-1 text-xs text-slate-400">Com a data, o Cerne calcula quanto guardar por mês.</p>
+                    @endif
                     @error('targetDate') <p class="mt-1 text-xs text-red-700 dark:text-red-400">{{ $message }}</p> @enderror
                 </div>
 

@@ -63,6 +63,37 @@ final class RetirementCalculator
         return number_format($mensal * 100, 4, '.', '');
     }
 
+    /**
+     * Quanto guardar por mês, todo mês, para chegar ao montante na data da aposentadoria. O que já está guardado rende a mesma taxa (juros sobre
+     * juros) e nada é retirado até lá; cada aporte entra no fim do mês. É a prestação que fecha a conta:
+     * saldo x (1 + i)^n + aporte x ((1 + i)^n - 1) / i = montante. Se o saldo, só rendendo, já chega ao montante, o aporte é zero.
+     *
+     * @param  string  $target  montante necessário (reais)
+     * @param  string  $current  quanto já está guardado (reais)
+     * @param  string  $monthlyRatePercent  rendimento em % ao mês (1.0794); zero ou negativo = sem rendimento
+     * @param  int  $months  meses até a data (1 ou mais)
+     */
+    public static function monthlyContribution(string $target, string $current, string $monthlyRatePercent, int $months): string
+    {
+        $months = max(1, $months);
+
+        if (bccomp($monthlyRatePercent, '0', 4) <= 0) {
+            $falta = bcsub($target, $current, 2);
+
+            return bccomp($falta, '0', 2) > 0 ? self::round2(bcdiv($falta, (string) $months, 8)) : '0.00';
+        }
+
+        $taxa = bcdiv($monthlyRatePercent, '100', 10);
+        $fator = bcpow(bcadd('1', $taxa, 10), (string) $months, 10);
+        $saldoFuturo = bcmul($current, $fator, 8);
+
+        if (bccomp($saldoFuturo, $target, 8) >= 0) {
+            return '0.00';
+        }
+
+        return self::round2(bcdiv(bcmul(bcsub($target, $saldoFuturo, 8), $taxa, 12), bcsub($fator, '1', 10), 8));
+    }
+
     /** Lê um percentual digitado ("1,08", "13.75", "25%") como string com ponto; nulo se não for número. */
     public static function parsePercent(string $texto): ?string
     {

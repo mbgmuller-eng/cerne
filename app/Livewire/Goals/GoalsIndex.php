@@ -14,6 +14,7 @@ use App\Models\Goal;
 use App\Models\GoalContribution;
 use App\Models\GoalRetirementRule;
 use App\Services\GoalPaceService;
+use App\Services\RetirementFundingService;
 use App\Services\RetirementGoalService;
 use App\Models\InvestmentRecord;
 use App\Models\ProfileMember;
@@ -36,6 +37,9 @@ use Livewire\Component;
 class GoalsIndex extends Component
 {
     use RequiresActiveProfile;
+
+    /** Aviso de quem não deixa renda a mais: a Selic é nominal, então gastar todo o rendimento do mês corrói o poder de compra. Vale no formulário, no "Ao salvar" e na lista. */
+    public const INFLATION_WARNING = 'Sem renda a mais, gastar todo o rendimento do mês faz o valor perder poder de compra com a inflação, e com o tempo será preciso usar o principal guardado.';
 
     public bool $showForm = false;
 
@@ -199,7 +203,8 @@ class GoalsIndex extends Component
             'name' => ['required', 'string', 'max:120'],
             // Na aposentadoria o valor é calculado pela regra: não se digita.
             'estimatedValue' => $this->isRetirement ? ['nullable', 'string', 'max:20'] : ['required', 'string', 'max:20', 'regex:/^[0-9.,\s]+$/'],
-            'targetDate' => ['nullable', 'date_format:Y-m-d'],
+            // Na aposentadoria a data é o que permite calcular quanto guardar por mês: obrigatória e no futuro.
+            'targetDate' => $this->isRetirement ? ['required', 'date_format:Y-m-d', 'after:today'] : ['nullable', 'date_format:Y-m-d'],
             'fundingMethod' => ['required', Rule::enum(FundingMethod::class)],
             // Opcional: é o "quanto vou guardar por mês" que alimenta a previsão (Goal::forecast), qualquer que seja a forma de juntar.
             'installmentAmount' => $dinheiro,
@@ -213,6 +218,8 @@ class GoalsIndex extends Component
             'notes' => ['nullable', 'string', 'max:2000'],
         ] + $this->retirementRules(), [
             'estimatedValue.regex' => 'Informe o valor só com números (ex.: 100000,00).',
+            'targetDate.required' => 'Informe a data da aposentadoria para o Cerne calcular quanto guardar por mês.',
+            'targetDate.after' => 'A data da aposentadoria precisa ser futura.',
             'retManualCost.required' => 'Informe o custo de vida por mês.',
             'retManualCost.regex' => 'Informe o custo de vida só com números (ex.: 10800,00).',
             'retExtraPercent.regex' => 'Informe o percentual só com números (ex.: 30).',
@@ -472,7 +479,37 @@ class GoalsIndex extends Component
             $linhas[] = 'O valor acompanha a Selic: quando a taxa mudar, o Cerne refaz o valor do objetivo sozinho.';
         }
 
+        if ($extra <= 0) {
+            $linhas[] = self::INFLATION_WARNING;
+        }
+
         return $linhas;
+    }
+
+    /**
+     * Quanto guardar por mês até a aposentadoria (a MESMA conta da lista: Goal::monthlyNeeded) e o que acontece se a regra de orçamento não comportar.
+     *
+     * @return list<string>
+     */
+    private function retirementContributionLines(Goal $objetivo, ?string $mensal, string $taxa): array
+    {
+        if ($objetivo->target_date === null) {
+            return ['Sem a data da aposentadoria o Cerne não calcula quanto guardar por mês. Informe a data para salvar.'];
+        }
+
+        if ($mensal === null) {
+            return ['A data da aposentadoria já passou: informe uma data futura para o Cerne calcular quanto guardar por mês.'];
+        }
+
+        if (bccomp($mensal, '0', 2) <= 0) {
+            return ['O que já está guardado ('.Money::format($objetivo->accumulated()).'), só rendendo, chega ao montante até '.$objetivo->target_date->format('m/Y').': não é preciso guardar mais por mês.'];
+        }
+
+        return [
+            'Para chegar a '.Money::format($objetivo->estimated_value).' em '.$objetivo->target_date->format('m/Y').', é preciso guardar cerca de '.Money::format($mensal).' por mês. A conta considera o que já está guardado ('
+                .Money::format($objetivo->accumulated()).') e cada aporte rendendo '.$this->pct($taxa, 4).'% ao mês, com juros sobre juros e sem retirar nada até lá.',
+            'Esse aporte concorre com seus outros objetivos pelo que a regra de orçamento reserva a Objetivos. Se não couber, o objetivo é salvo mesmo assim, o Cerne mostra o aviso de ajuste e repete o aviso a cada 7 dias para você e para o seu consultor, até a regra ou o objetivo ser ajustado.',
+        ];
     }
 
     private function pct(string $valor, int $casas): string
@@ -574,6 +611,7 @@ class GoalsIndex extends Component
         }
 
         $linhasAposentadoria = [];
+        $conta = null;
 
         if ($this->isRetirement) {
             $membroDaConta = $this->memberId !== '' && $this->membros()->contains('id', $this->memberId) ? $this->memberId : null;
@@ -607,6 +645,11 @@ class GoalsIndex extends Component
         $objetivo->setRelation('investments', $investimentos);
         $objetivo->setRelation('linkedDebt', $consorcio);
 
+        if ($conta !== null) {
+            // A taxa do aviso é a que vai ser gravada: o aporte sai da mesma conta que a lista usa (Goal::monthlyNeeded).
+            $objetivo->setRelation('retirementRule', new GoalRetirementRule(['monthly_rate' => $conta['rate_percent']]));
+        }
+
         $linhas = $linhasAposentadoria;
         $pct = number_format($objetivo->progressPercentage(), 1, ',', '.').'%';
 
@@ -627,7 +670,9 @@ class GoalsIndex extends Component
         if (bccomp($falta, '0', 2) > 0) {
             $mensal = $objetivo->monthlyNeeded();
 
-            if ($mensal !== null) {
+            if ($conta !== null) {
+                array_push($linhas, ...$this->retirementContributionLines($objetivo, $mensal, $conta['rate_percent']));
+            } elseif ($mensal !== null) {
                 $linhas[] = 'Faltam '.Money::format($falta).' até '.$objetivo->target_date->format('d/m/Y').': cerca de '.Money::format($mensal).' por mês.';
             } elseif ($objetivo->target_date !== null) {
                 $linhas[] = 'A data-alvo já passou, então o Cerne não calcula quanto guardar por mês.';
@@ -636,8 +681,8 @@ class GoalsIndex extends Component
             }
         }
 
-        // A previsão com o aporte informado: a MESMA conta da lista (Goal::forecastLine).
-        $previsao = $objetivo->forecastLine();
+        // A previsão com o aporte informado: a MESMA conta da lista (Goal::forecastLine). Na aposentadoria ela não vale: não conta rendimento.
+        $previsao = $conta !== null ? null : $objetivo->forecastLine();
 
         if ($previsao !== null) {
             $linhas[] = $previsao;
@@ -694,6 +739,46 @@ class GoalsIndex extends Component
         })->all();
     }
 
+    /**
+     * Os objetivos de aposentadoria cujo aporte mensal não cabe no que a regra de orçamento reserva a Objetivos (RetirementFundingService), pelo id do
+     * objetivo. Calculado sob o contexto de quem olha. Falha na conta não derruba a tela (anotada).
+     *
+     * @return array<string, array{goal: Goal, needed: string, reserved: string, missing: string}>
+     */
+    public function getRetirementShortfallsProperty(): array
+    {
+        if ($this->goals->filter(fn (Goal $g) => $g->retirementRule !== null && $g->target_date !== null)->isEmpty()) {
+            return [];
+        }
+
+        try {
+            return app(RetirementFundingService::class)->shortfalls();
+        } catch (\Throwable $e) {
+            report($e);
+
+            return [];
+        }
+    }
+
+    /**
+     * A idade na data da aposentadoria, pela data de nascimento de quem é o objetivo (a pessoa escolhida; no objetivo do casal, quem está na tela).
+     * `age` é nulo sem data de nascimento ou sem data da aposentadoria; `hasBirthdate` diz se falta pedir o cadastro em Minha conta.
+     *
+     * @return array{name: ?string, hasBirthdate: bool, age: ?int}
+     */
+    private function ageAtRetirement(): array
+    {
+        $membro = $this->memberId !== '' ? $this->membros()->firstWhere('id', $this->memberId) : $this->membros()->firstWhere('id', app(ProfileContext::class)->memberId());
+        $nascimento = $membro?->birthdate;
+        $data = preg_match('/^\d{4}-\d{2}-\d{2}$/', $this->targetDate) === 1 ? \Carbon\CarbonImmutable::parse($this->targetDate) : null;
+
+        return [
+            'name' => $membro?->name,
+            'hasBirthdate' => $nascimento !== null,
+            'age' => $nascimento !== null && $data !== null && $data->greaterThan($nascimento) ? (int) floor($nascimento->diffInYears($data)) : null,
+        ];
+    }
+
     /** @return Collection<int, Goal> */
     public function getAchievedProperty(): Collection
     {
@@ -741,6 +826,8 @@ class GoalsIndex extends Component
             'metodos' => FundingMethod::options(),
             'goalConsequence' => $this->goalConsequence(),
             'retirementPlans' => $this->retirementPlans,
+            'retirementShortfalls' => $this->retirementShortfalls,
+            'retirementAge' => $this->showForm && $this->isRetirement ? $this->ageAtRetirement() : null,
             'costSources' => RetirementCostSource::options(),
             'selicAnnual' => app(\App\Services\SelicRateService::class)->latestAnnual(),
             'selicMonthly' => app(\App\Services\SelicRateService::class)->monthlyPercent(),

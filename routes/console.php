@@ -327,6 +327,14 @@ Schedule::call(function (): void {
     logger()->info('Objetivos abaixo do planejado', ['avisados' => $enviados]);
 })->dailyAt('08:15')->name('objetivos-atrasados')->withoutOverlapping();
 
+// Aposentadoria: avisa a pessoa e o consultor vinculado, a cada 7 dias, enquanto o aporte mensal necessário não couber na regra de orçamento. A conta de cada
+// destinatário sai sob o contexto dele (privacidade do casal); idempotente pelo livro de lembretes (engagement_reminders, tipo com o dia).
+Schedule::call(function (): void {
+    $enviados = app(\App\Services\RetirementFundingService::class)->notifyShortfalls();
+
+    logger()->info('Aposentadoria acima da regra de orçamento', ['avisados' => $enviados]);
+})->dailyAt('08:35')->name('aposentadoria-aporte')->withoutOverlapping();
+
 // Dívidas: aviso de parcela de financiamento ou empréstimo a vencer (mesma antecedência das contas fixas). Idempotente pelo livro de
 // lembretes (engagement_reminders: usuário + parcela + tipo).
 Schedule::call(function (): void {

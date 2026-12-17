@@ -21,6 +21,30 @@ class GoalAllocationService
 {
     public const METHODS = ['priority' => 'Por prioridade', 'proportional' => 'Proporcional ao que falta'];
 
+    /** O que o item "Objetivos" da regra reserva no mês (a meta do balde), ou nulo se a regra não tem esse item. */
+    public static function poolFrom(array $relatorio): ?string
+    {
+        foreach ($relatorio['areas']['investment']['groups'] as $grupo) {
+            foreach ($grupo['items'] as $item) {
+                if ($item['kind'] === 'goals') {
+                    return $item['target'];
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Os objetivos que dividem o balde, na ordem de prioridade, com tudo o que a conta lê já carregado. Sob o contexto de quem pergunta: só entra o que ele enxerga.
+     *
+     * @return list<Goal>
+     */
+    public static function goalsForAllocation(): array
+    {
+        return Goal::query()->active()->byPriority()->withContributionTotal()->withInvestmentCount()->with('investments', 'linkedDebt', 'retirementRule')->get()->all();
+    }
+
     /**
      * @param  iterable<Goal>  $objetivos  já ordenados por prioridade e já autorizados (o que a pessoa enxerga)
      * @return array{rows: list<array<string, mixed>>, pool: string, allocated: string, leftover: string}
@@ -86,7 +110,8 @@ class GoalAllocationService
                 bccomp($l['suggested'], $l['needed'], 2) >= 0 => 'full',
                 default => 'partial',
             };
-            $l['forecast'] = bccomp($l['suggested'], '0', 2) > 0 ? $this->forecastWith($l['goal'], $l['suggested'], $hoje) : null;
+            // A previsão simples não conta rendimento: na aposentadoria ela contradiria a conta do aporte, então não se mostra.
+            $l['forecast'] = bccomp($l['suggested'], '0', 2) > 0 && ! ($l['goal']->relationLoaded('retirementRule') && $l['goal']->isRetirement()) ? $this->forecastWith($l['goal'], $l['suggested'], $hoje) : null;
         }
         unset($l);
 

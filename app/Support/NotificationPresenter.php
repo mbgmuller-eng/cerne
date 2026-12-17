@@ -114,6 +114,11 @@ final class NotificationPresenter
                 'message' => $d['message'] ?? null,
                 'url' => route('budget.index'),
             ],
+            'retirement_funding_gap' => [
+                'heading' => 'Aposentadoria pede ajuste na regra de orçamento',
+                'message' => ($titulo !== '' ? $titulo.': ' : '').($d['message'] ?? ''),
+                'url' => route('goals.index'),
+            ],
             'goal_behind_pace' => [
                 'heading' => 'Objetivo abaixo do planejado',
                 'message' => ($titulo !== '' ? $titulo.': ' : '').($d['message'] ?? ''),
@@ -167,7 +172,7 @@ final class NotificationPresenter
         $d = $notificacao->data;
 
         // O aviso do Acompanhamento já grava o perfil: o clique abre o perfil do cliente antes de ir para a tela.
-        if (in_array($d['kind'] ?? null, ['engagement_notice', 'debt_installment_due_soon', 'debt_adjustment_due', 'debt_installment_overdue', 'debt_installment_overdue_consultant', 'gym_plan_review_due', 'goal_behind_pace', 'budget_investment_gap', 'health_exam_result_due'], true)) {
+        if (in_array($d['kind'] ?? null, ['engagement_notice', 'debt_installment_due_soon', 'debt_adjustment_due', 'debt_installment_overdue', 'debt_installment_overdue_consultant', 'gym_plan_review_due', 'goal_behind_pace', 'retirement_funding_gap', 'budget_investment_gap', 'health_exam_result_due'], true)) {
             return $d['profile_id'] ?? null;
         }
 
