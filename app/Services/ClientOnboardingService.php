@@ -176,6 +176,61 @@ class ClientOnboardingService
     }
 
     /**
+     * Cadastra um CASAL direto, a pedido do consultor: um perfil compartilhado e um login para cada pessoa, os dois com senha aleatória
+     * que ninguém conhece (`password_pending`), e-mail NÃO verificado e nenhum e-mail enviado. Cada um entra depois pelo "esqueci a
+     * senha" ou pelo convite de acesso. O vínculo com o consultor é do titular (primeira pessoa), como em todo casal.
+     *
+     * Cada item de `$pessoas`: name, email e, opcionais, cpf, birthdate (Y-m-d) e phone. Quem chama confere antes que nenhum e-mail tem conta.
+     *
+     * @param  array{0: array<string, ?string>, 1: array<string, ?string>}  $pessoas
+     * @return array{perfil: FinancialProfile, titular: User, conjuge: User}
+     */
+    public function createManagedCouple(User $consultor, string $profileName, array $pessoas): array
+    {
+        return DB::transaction(function () use ($consultor, $profileName, $pessoas): array {
+            [$primeira, $segunda] = $pessoas;
+
+            $titular = $this->createManagedClient($consultor, $primeira['name'], $primeira['email']);
+            $perfil = FinancialProfile::query()->where('owner_user_id', $titular->id)->firstOrFail();
+            $perfil->update(['profile_name' => $profileName, 'profile_type' => ProfileType::Couple]);
+
+            $conjuge = User::create([
+                'name' => $segunda['name'],
+                'email' => $segunda['email'],
+                'password' => Str::random(40),
+                'role' => UserRole::Client,
+                'is_active' => true,
+            ]);
+            $conjuge->forceFill(['password_pending' => true])->save();
+
+            ProfileMember::create([
+                'profile_id' => $perfil->id,
+                'user_id' => $conjuge->id,
+                'name' => $segunda['name'],
+                'role' => MemberRole::Secondary,
+                'is_active' => true,
+            ]);
+
+            foreach ([[$titular, $primeira], [$conjuge, $segunda]] as [$usuario, $dados]) {
+                $usuario->forceFill(array_filter([
+                    'cpf_cnpj' => $dados['cpf'] ?? null,
+                    'birthdate' => $dados['birthdate'] ?? null,
+                    'phone' => $dados['phone'] ?? null,
+                ]))->save();
+
+                if (! empty($dados['birthdate'])) {
+                    ProfileMember::query()
+                        ->where('profile_id', $perfil->id)
+                        ->where('user_id', $usuario->id)
+                        ->update(['birthdate' => $dados['birthdate']]);
+                }
+            }
+
+            return ['perfil' => $perfil, 'titular' => $titular, 'conjuge' => $conjuge];
+        });
+    }
+
+    /**
      * Acrescenta o cônjuge a um perfil, promovendo-o a `couple`.
      *
      * Casal ganha privacidade granular (`is_private` por lançamento) quando

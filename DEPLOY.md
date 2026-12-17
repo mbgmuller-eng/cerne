@@ -293,6 +293,10 @@ Serve também para a **Azos** (e outra seguradora que se acrescente): o leitor d
 
 Só age em clientes **ativos** do consultor. Casamento por CPF, ou por nome (e nascimento quando o cadastro tem); nome só parecido, dois clientes com o mesmo nome ou apólice já cadastrada para outro cliente viram `revisar` e não são aplicados. Apólice existente (mesmo número) é atualizada, não duplicada; rodar de novo não repete apólice nem PDF.
 
+### Casal novo antes das apólices (`cerne:create-managed-couple`)
+
+Quando o casal ainda não tem conta, cadastre-o antes da carga: `cerne:create-managed-couple casal.json --consultant=EMAIL` cria **um perfil compartilhado e um login por pessoa**, com senha aleatória, e-mail **não verificado** e **nenhum e-mail enviado** (cada um entra depois pelo "esqueci a senha" ou pelo convite de acesso, que define a senha porque `password_pending` está ligado). O vínculo com o consultor é do titular (a 1ª pessoa). Recusa se algum e-mail já tem conta. O JSON (`profile_name` e `people` com `name`, `email`, `cpf`, `birthdate` d/m/Y, `phone`) carrega CPF: arquivo de servidor, apague depois. Simulação por padrão; `--apply` grava. Depois rode a carga de apólices normalmente (o casamento é por CPF, e cada apólice vai para a pessoa certa do casal).
+
 ## Carga de investimentos a partir dos documentos da corretora (BTG)
 
 `cerne:import-investments` grava, no perfil de quem o e-mail indica, os ativos (ações, FIIs, Tesouro, fundo), as compras das notas de corretagem, os proventos, desdobramentos e amortizações do extrato de preço médio, e a carteira mês a mês do relatório de performance. O JSON ("pacote") sai da leitura desses três documentos e é conferido contra a posição que a própria corretora declara: toda diferença aparece no relatório da simulação. Formato do JSON: comentário em `App\Services\Investments\BrokerPackageImporter`. Ativo já cadastrado à mão com o mesmo ticker não é tocado (vira `conflito`). Rodar de novo não duplica (chave única por lançamento).
