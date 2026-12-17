@@ -94,6 +94,35 @@ final class RetirementCalculator
         return self::round2(bcdiv(bcmul(bcsub($target, $saldoFuturo, 8), $taxa, 12), bcsub($fator, '1', 10), 8));
     }
 
+    /** Passou deste número de meses (50 anos), a conta devolve este valor em vez de uma data absurda. */
+    public const TOO_LONG_MONTHS = 601;
+
+    /**
+     * Em quantos meses o saldo chega à meta guardando o aporte no fim de cada mês, com o saldo e cada aporte rendendo a taxa (juros sobre juros).
+     * É a conta inversa de `monthlyContribution`, feita mês a mês em bcmath (no máximo 600 voltas) para o resultado nunca destoar da prestação.
+     * Devolve `TOO_LONG_MONTHS` se passar de 50 anos (ou se nunca chega, ex.: aporte zero e sem rendimento).
+     */
+    public static function monthsToReach(string $target, string $current, string $contribution, string $monthlyRatePercent): int
+    {
+        $taxa = bccomp($monthlyRatePercent, '0', 4) > 0 ? bcdiv($monthlyRatePercent, '100', 10) : '0';
+        $fator = bcadd('1', $taxa, 10);
+        $saldo = $current;
+
+        if (bccomp($saldo, $target, 2) >= 0) {
+            return 0;
+        }
+
+        for ($mes = 1; $mes < self::TOO_LONG_MONTHS; $mes++) {
+            $saldo = bcadd(bcmul($saldo, $fator, 10), $contribution, 10);
+
+            if (bccomp($saldo, $target, 2) >= 0) {
+                return $mes;
+            }
+        }
+
+        return self::TOO_LONG_MONTHS;
+    }
+
     /** Lê um percentual digitado ("1,08", "13.75", "25%") como string com ponto; nulo se não for número. */
     public static function parsePercent(string $texto): ?string
     {

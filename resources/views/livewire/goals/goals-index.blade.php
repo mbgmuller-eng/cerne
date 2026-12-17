@@ -122,6 +122,21 @@
                         <p @class(['mt-2 text-xs', 'text-slate-500 dark:text-slate-400' => $objetivo->forecast()['on_track'] !== false, 'text-amber-700 dark:text-amber-400' => $objetivo->forecast()['on_track'] === false]) data-goal-forecast>{{ $previsao }}</p>
                     @endif
 
+                    @if (! $objetivo->retirementRule)
+                        @php($retorno = $objetivo->expectedReturn())
+                        @if ($retorno !== null && $retorno['rate'] !== null)
+                            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400" data-goal-return>Rendimento considerado: {{ $retorno['text'] }}. É uma estimativa: o rendimento real pode ser diferente.</p>
+                        @elseif ($retorno !== null && $retorno['problem'] !== null)
+                            <p class="mt-1 text-xs text-amber-700 dark:text-amber-400" data-goal-return-problem>{{ $retorno['problem'] }}</p>
+                        @endif
+
+                        @if (($vencimento = $objetivo->maturityHint()) !== null)
+                            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400" data-goal-maturity>O investimento {{ $vencimento['name'] }} vence em {{ $vencimento['date']->format('d/m/Y') }}. Para chegar lá até o vencimento, guarde cerca de {{ Money::format($vencimento['monthly']) }} por mês.</p>
+                        @elseif (($cenarios = $objetivo->scenarios()) !== [])
+                            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400" data-goal-scenarios>Sem data-alvo nem valor por mês definidos. Para chegar lá: {{ \App\Livewire\Goals\GoalsIndex::scenarioText($cenarios) }}.</p>
+                        @endif
+                    @endif
+
                     @if (($ritmos[$objetivo->id]['late'] ?? false) === true)
                         <p class="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 ring-1 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/20" data-goal-behind-pace>
                             <strong class="font-medium">Abaixo do planejado.</strong> {{ $paceService->line($objetivo, $ritmos[$objetivo->id]) }}
@@ -336,9 +351,31 @@
                     <div>
                         <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">Quanto vou guardar por mês <span class="font-normal text-slate-400">(opcional)</span></label>
                         <input type="text" wire:model.live.blur="installmentAmount" inputmode="decimal" class="input mt-1.5" placeholder="Ex.: 1500,00" data-goal-monthly>
-                        <p class="mt-1 text-xs text-slate-400">Com ele, a tela estima em que mês o objetivo chega. Não conta rendimento.</p>
+                        <p class="mt-1 text-xs text-slate-400">Com ele, a tela estima em que mês o objetivo chega{{ $isRetirement ? '.' : ', contando o rendimento escolhido abaixo, se houver.' }}</p>
                         @error('installmentAmount') <p class="mt-1 text-xs text-red-700 dark:text-red-400">{{ $message }}</p> @enderror
                     </div>
+                    @if (! $isRetirement)
+                        <div>
+                            <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">Rendimento esperado</label>
+                            <select wire:model.live="returnSource" class="select mt-1.5 w-full" data-goal-return-source>
+                                @foreach (\App\Enums\GoalReturnSource::options() as $valor => $rotulo)
+                                    @if ($valor !== 'investment' || $linkType === 'investment')
+                                        <option value="{{ $valor }}">{{ $rotulo }}</option>
+                                    @endif
+                                @endforeach
+                            </select>
+                            <p class="mt-1 text-xs text-slate-400">É uma estimativa, antes do imposto de renda. Sem rendimento, só conta o que você guardar.</p>
+                            @error('returnSource') <p class="mt-1 text-xs text-red-700 dark:text-red-400">{{ $message }}</p> @enderror
+                        </div>
+                        @if ($returnSource === 'manual')
+                            <div>
+                                <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">Rendimento ao mês (%)</label>
+                                <input type="text" wire:model.live.blur="returnMonthlyRate" inputmode="decimal" class="input mt-1.5" placeholder="Ex.: 0,8" data-goal-return-rate>
+                                <p class="mt-1 text-xs text-slate-400">Quanto o dinheiro guardado rende por mês, em média.</p>
+                                @error('returnMonthlyRate') <p class="mt-1 text-xs text-red-700 dark:text-red-400">{{ $message }}</p> @enderror
+                            </div>
+                        @endif
+                    @endif
                 @endif
 
                 @if ($linkType === '')

@@ -3,11 +3,13 @@
 namespace App\Models;
 
 use App\Enums\FundingMethod;
+use App\Enums\GoalReturnSource;
 use App\Enums\GoalStatus;
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BelongsToProfile;
 use App\Models\Concerns\InvalidatesDashboard;
 use App\Models\Concerns\RespectsMemberPrivacy;
+use App\Support\Investments\InvestmentRateParser;
 use App\Support\Money;
 use App\Support\Retirement\RetirementCalculator;
 use Carbon\CarbonImmutable;
@@ -24,7 +26,7 @@ use Illuminate\Support\Facades\DB;
 
 #[Fillable([
     'profile_id', 'member_id', 'name', 'priority', 'estimated_value', 'target_date',
-    'funding_method', 'installment_amount', 'current_amount', 'linked_debt_id',
+    'funding_method', 'installment_amount', 'return_source', 'return_monthly_rate', 'current_amount', 'linked_debt_id',
     'status', 'notes', 'created_by_user_id', 'is_private',
 ])]
 class Goal extends Model
@@ -39,6 +41,8 @@ class Goal extends Model
             'priority' => 'integer',
             'estimated_value' => 'decimal:2',
             'installment_amount' => 'decimal:2',
+            'return_source' => GoalReturnSource::class,
+            'return_monthly_rate' => 'decimal:4',
             'current_amount' => 'decimal:2',
             'target_date' => 'date',
             'is_private' => 'boolean',
@@ -192,15 +196,142 @@ class Goal extends Model
             return null;
         }
 
-        $meses = max(1, (int) ceil(now()->diffInMonths($this->target_date)));
+        return $this->neededFor(max(1, (int) ceil(now()->diffInMonths($this->target_date))));
+    }
 
-        // Aposentadoria: o que já está guardado e cada aporte rendem a taxa da regra (juros sobre juros) até a data, sem retirar nada. Só vale com a
-        // regra CARREGADA (`with('retirementRule')`): quem percorre objetivos já a carrega, e sem ela a conta cairia na divisão simples sem avisar.
-        if ($this->relationLoaded('retirementRule') && $this->retirementRule?->monthly_rate !== null) {
-            return RetirementCalculator::monthlyContribution((string) $this->estimated_value, $this->accumulated(), (string) $this->retirementRule->monthly_rate, $meses);
+    /**
+     * Quanto guardar por mês para chegar ao valor em `$meses`. Com rendimento conhecido, o que já está guardado e cada aporte rendem a taxa
+     * (juros sobre juros, aporte no fim do mês); sem ele, é a divisão simples do que falta.
+     *
+     * Aposentadoria: a taxa é a da regra, e só vale com a regra CARREGADA (`with('retirementRule')`): quem percorre objetivos já a carrega, e sem
+     * ela a conta cairia na divisão simples sem avisar. Os outros objetivos usam `expectedReturn()` (taxa informada ou do investimento ligado).
+     */
+    private function neededFor(int $meses): string
+    {
+        $taxa = $this->relationLoaded('retirementRule') && $this->retirementRule?->monthly_rate !== null
+            ? (string) $this->retirementRule->monthly_rate
+            : ($this->expectedReturn()['rate'] ?? null);
+
+        if ($taxa !== null) {
+            return RetirementCalculator::monthlyContribution((string) $this->estimated_value, $this->accumulated(), $taxa, $meses);
         }
 
         return Money::parse(bcdiv($this->remaining(), (string) $meses, 2));
+    }
+
+    /**
+     * O rendimento que o objetivo considera ao projetar (decisão do dono, 2026-12-17): nenhum, uma taxa informada ou a taxa do investimento ligado.
+     * Sempre ESTIMATIVA, bruta (antes do imposto de renda). Nulo quando não há rendimento a considerar: fonte "nenhum", consórcio (avança por
+     * parcela) e aposentadoria (tem a regra própria, com a Selic).
+     *
+     * A taxa do investimento só vale quando o Cerne a LÊ sem ambiguidade (`InvestmentRateParser`: prefixada, ao ano ou ao mês); CDI e IPCA dependem de
+     * séries que ainda não acompanhamos. Nesse caso `rate` é nulo e `problem` diz o porquê, para a tela pedir uma taxa informada em vez de chutar.
+     * Com vários investimentos, a taxa é a média ponderada pelo saldo (só os que a pessoa enxerga, como no total acumulado). Precisa de `investments`
+     * carregado (nunca consulta sozinho).
+     *
+     * @return array{rate: ?string, text: ?string, problem: ?string}|null
+     */
+    public function expectedReturn(): ?array
+    {
+        if ($this->usesInstallments() || ($this->relationLoaded('retirementRule') && $this->retirementRule !== null)) {
+            return null;
+        }
+
+        $fonte = $this->return_source ?? GoalReturnSource::None;
+
+        if ($fonte === GoalReturnSource::Manual) {
+            $taxa = $this->return_monthly_rate;
+
+            if ($taxa === null || bccomp((string) $taxa, '0', 4) <= 0) {
+                return null;
+            }
+
+            return ['rate' => (string) $taxa, 'text' => self::percentText((string) $taxa).' ao mês, informado por você, antes do imposto', 'problem' => null];
+        }
+
+        if ($fonte !== GoalReturnSource::Investment || ! $this->relationLoaded('investments') || $this->investments->isEmpty()) {
+            return null;
+        }
+
+        $soma = '0';
+        $pesos = '0';
+        $leituras = [];
+
+        foreach ($this->investments as $investimento) {
+            $lida = InvestmentRateParser::parse($investimento->return_rate);
+
+            if ($lida === null || $lida['kind'] !== 'prefixed') {
+                $porque = $lida !== null
+                    ? 'depende do CDI ou do IPCA, que o Cerne ainda não acompanha'
+                    : 'o Cerne não conseguiu ler a taxa cadastrada'.((string) $investimento->return_rate !== '' ? ' ("'.$investimento->return_rate.'")' : ', que está em branco');
+
+                return ['rate' => null, 'text' => null, 'problem' => 'Em '.$investimento->name.', '.$porque.'. Informe uma taxa ao mês ou ajuste a taxa contratada do investimento.'];
+            }
+
+            $mensal = RetirementCalculator::monthlyFromAnnual($lida['annual_percent']);
+            // Sem saldo não há peso: todos valem igual, em vez de dividir por zero.
+            $peso = bccomp((string) $investimento->current_amount, '0', 2) > 0 ? (string) $investimento->current_amount : '0.01';
+            $soma = bcadd($soma, bcmul($mensal, $peso, 8), 8);
+            $pesos = bcadd($pesos, $peso, 2);
+            $leituras[] = [$investimento->name, $lida['text']];
+        }
+
+        $media = number_format((float) bcdiv($soma, $pesos, 8), 4, '.', '');
+        $origem = count($leituras) === 1
+            ? 'do investimento '.$leituras[0][0].' ('.$leituras[0][1].')'
+            : 'média dos '.count($leituras).' investimentos ligados, pelo saldo de cada um';
+
+        return ['rate' => $media, 'text' => self::percentText($media).' ao mês, '.$origem.', antes do imposto', 'problem' => null];
+    }
+
+    /** "0.9500" -> "0,95%": o percentual como a pessoa o leria. */
+    private static function percentText(string $valor): string
+    {
+        return rtrim(rtrim(number_format((float) $valor, 4, ',', '.'), '0'), ',').'%';
+    }
+
+    /**
+     * Sem data e sem "quanto vou guardar por mês", o objetivo não tem como ser projetado: em vez de silêncio, mostra quanto guardar por mês em
+     * alguns prazos (2, 3, 5 e 10 anos), com o rendimento que o objetivo tiver. Vazio quando há data, aporte informado, consórcio, aposentadoria
+     * ou nada a juntar.
+     *
+     * @return list<array{years: int, months: int, monthly: string}>
+     */
+    public function scenarios(): array
+    {
+        $semAporte = $this->installment_amount === null || bccomp((string) $this->installment_amount, '0', 2) <= 0;
+
+        if ($this->target_date !== null || ! $semAporte || $this->usesInstallments() || $this->isAchieved() || bccomp($this->remaining(), '0', 2) <= 0
+            || ($this->relationLoaded('retirementRule') && $this->retirementRule !== null)) {
+            return [];
+        }
+
+        return array_map(fn (int $anos) => ['years' => $anos, 'months' => $anos * 12, 'monthly' => $this->neededFor($anos * 12)], [2, 3, 5, 10]);
+    }
+
+    /**
+     * Sem data-alvo, mas com UM investimento ligado que ainda vence no futuro: o vencimento é a data natural do objetivo ("até o CDB vencer, guarde
+     * X por mês"). Só sugere, nunca grava a data. Com mais de um vencimento a conta seria uma escolha da pessoa, então não sugere.
+     *
+     * @return array{name: string, date: CarbonImmutable, months: int, monthly: string}|null
+     */
+    public function maturityHint(): ?array
+    {
+        if ($this->target_date !== null || ! $this->relationLoaded('investments') || $this->usesInstallments() || $this->isAchieved()
+            || ($this->relationLoaded('retirementRule') && $this->retirementRule !== null)) {
+            return null;
+        }
+
+        $vencendo = $this->investments->filter(fn ($i) => $i->maturity_date !== null && CarbonImmutable::parse($i->maturity_date)->isFuture())->values();
+
+        if ($vencendo->count() !== 1 || bccomp($this->remaining(), '0', 2) <= 0) {
+            return null;
+        }
+
+        $data = CarbonImmutable::parse($vencendo[0]->maturity_date);
+        $meses = max(1, (int) ceil(now()->diffInMonths($data)));
+
+        return ['name' => (string) $vencendo[0]->name, 'date' => $data, 'months' => $meses, 'monthly' => $this->neededFor($meses)];
     }
 
     public function isAchieved(): bool
@@ -217,11 +348,12 @@ class Goal extends Model
 
     /**
      * Previsão no ritmo de "quanto vou guardar por mês" (a coluna `installment_amount`, que a tela chama assim): em que mês o objetivo chega
-     * guardando esse valor todo mês, se isso é antes ou depois da data-alvo e quanto falta aumentar para chegar a tempo. Não conta rendimento.
+     * guardando esse valor todo mês, se isso é antes ou depois da data-alvo e quanto falta aumentar para chegar a tempo. Só conta rendimento quando o
+     * objetivo tem um (`expectedReturn()`: taxa informada ou do investimento ligado); sem ele, é só o que a pessoa guarda.
      *
      * Nulo quando não há o que prever: sem aporte informado, objetivo já alcançado ou ligado a consórcio (aí o avanço é pelas parcelas pagas).
      *
-     * @return array{months: int, date: CarbonImmutable, on_track: ?bool, months_late: ?int, extra_needed: ?string, too_long: bool}|null
+     * @return array{months: int, date: CarbonImmutable, on_track: ?bool, months_late: ?int, extra_needed: ?string, too_long: bool, return_text: ?string}|null
      */
     public function forecast(?CarbonImmutable $hoje = null): ?array
     {
@@ -238,14 +370,22 @@ class Goal extends Model
 
         $hoje ??= CarbonImmutable::now();
 
-        // Quantos aportes cheios cabem no que falta, arredondado para cima (bcmath: é conta de dinheiro).
-        $meses = bcdiv($falta, (string) $mensal, 0);
+        $retorno = $this->expectedReturn();
+        $taxa = $retorno['rate'] ?? null;
 
-        if (bccomp(bcmul($meses, (string) $mensal, 2), $falta, 2) < 0) {
-            $meses = bcadd($meses, '1', 0);
+        if ($taxa !== null) {
+            // Com rendimento, o saldo e cada aporte rendem juros sobre juros: a conta é mês a mês.
+            $meses = max(1, RetirementCalculator::monthsToReach((string) $this->estimated_value, $this->accumulated(), (string) $mensal, $taxa));
+        } else {
+            // Quantos aportes cheios cabem no que falta, arredondado para cima (bcmath: é conta de dinheiro).
+            $meses = bcdiv($falta, (string) $mensal, 0);
+
+            if (bccomp(bcmul($meses, (string) $mensal, 2), $falta, 2) < 0) {
+                $meses = bcadd($meses, '1', 0);
+            }
+
+            $meses = max(1, (int) $meses);
         }
-
-        $meses = max(1, (int) $meses);
         $dataAlvo = $this->target_date !== null ? CarbonImmutable::instance($this->target_date) : null;
         $noRitmo = null;
         $atraso = null;
@@ -259,7 +399,9 @@ class Goal extends Model
 
                 if (! $noRitmo) {
                     $atraso = $meses - $mesesAteAlvo;
-                    $preciso = Money::parse(bcdiv($falta, (string) $mesesAteAlvo, 2));
+                    $preciso = $taxa !== null
+                        ? RetirementCalculator::monthlyContribution((string) $this->estimated_value, $this->accumulated(), $taxa, $mesesAteAlvo)
+                        : Money::parse(bcdiv($falta, (string) $mesesAteAlvo, 2));
                     $extra = bcsub($preciso, (string) $mensal, 2);
                     $faltaAumentar = bccomp($extra, '0', 2) > 0 ? $extra : null;
                 }
@@ -276,6 +418,7 @@ class Goal extends Model
             'months_late' => $atraso,
             'extra_needed' => $faltaAumentar,
             'too_long' => $meses > 600,
+            'return_text' => $retorno['text'] ?? null,
         ];
     }
 
@@ -288,7 +431,7 @@ class Goal extends Model
             return null;
         }
 
-        $ritmo = 'No ritmo de '.Money::format((string) $this->installment_amount).' por mês';
+        $ritmo = 'No ritmo de '.Money::format((string) $this->installment_amount).' por mês'.($f['return_text'] !== null ? ' e rendendo '.$f['return_text'] : '');
 
         if ($f['too_long']) {
             return $ritmo.', o objetivo levaria mais de 50 anos. Aumente o valor guardado por mês.';

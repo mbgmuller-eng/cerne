@@ -5,6 +5,7 @@ namespace App\Livewire\Goals;
 use App\Enums\DebtKind;
 use App\Enums\DebtStatus;
 use App\Enums\FundingMethod;
+use App\Enums\GoalReturnSource;
 use App\Enums\GoalStatus;
 use App\Enums\RetirementCostSource;
 use App\Enums\RetirementRateSource;
@@ -75,6 +76,12 @@ class GoalsIndex extends Component
 
     public string $notes = '';
 
+    /** De onde vem o rendimento que o objetivo considera: 'none', 'manual' ou 'investment' (ver Goal::expectedReturn). Não vale na aposentadoria, que tem a regra própria. */
+    public string $returnSource = 'none';
+
+    /** Rendimento ao mês, em %, quando a fonte é a taxa informada. */
+    public string $returnMonthlyRate = '';
+
     /** O valor do objetivo é CALCULADO pela regra de aposentadoria (ver RetirementGoalService), não digitado. */
     public bool $isRetirement = false;
 
@@ -107,7 +114,7 @@ class GoalsIndex extends Component
     public function openForm(): void
     {
         $this->resetValidation();
-        $this->reset('editingId', 'name', 'estimatedValue', 'targetDate', 'installmentAmount', 'currentAmount', 'linkType', 'linkedInvestmentIds', 'linkedDebtId', 'isPrivate', 'notes');
+        $this->reset('editingId', 'name', 'estimatedValue', 'targetDate', 'installmentAmount', 'currentAmount', 'linkType', 'linkedInvestmentIds', 'linkedDebtId', 'isPrivate', 'notes', 'returnSource', 'returnMonthlyRate');
         $this->reset('isRetirement', 'retCostSource', 'retManualCost', 'retExtraPercent', 'retRateSource', 'retManualRate', 'retTax', 'retSafety');
         $this->fundingMethod = FundingMethod::LumpSum->value;
         $this->status = GoalStatus::Active->value;
@@ -127,6 +134,8 @@ class GoalsIndex extends Component
         $this->targetDate = (string) $objetivo->target_date?->toDateString();
         $this->fundingMethod = $objetivo->funding_method->value;
         $this->installmentAmount = (string) $objetivo->installment_amount;
+        $this->returnSource = $objetivo->return_source->value;
+        $this->returnMonthlyRate = $objetivo->return_monthly_rate !== null ? $this->percentText((string) $objetivo->return_monthly_rate) : '';
         $this->currentAmount = (string) $objetivo->current_amount;
         $this->linkedInvestmentIds = $objetivo->investments()->pluck('investment_records.id')->map(fn ($id) => (string) $id)->all();
         $this->linkedDebtId = (string) $objetivo->linked_debt_id;
@@ -162,6 +171,14 @@ class GoalsIndex extends Component
         return str_replace('.', ',', $limpo === '' ? '0' : $limpo);
     }
 
+    /** Sem investimento ligado não há taxa de investimento a usar: a escolha volta para "sem rendimento". */
+    public function updatedLinkType(string $valor): void
+    {
+        if ($valor !== 'investment' && $this->returnSource === GoalReturnSource::Investment->value) {
+            $this->returnSource = GoalReturnSource::None->value;
+        }
+    }
+
     /** Aposentadoria calcula o valor pelo rendimento dos investimentos: consórcio não se combina com ela. */
     public function updatedIsRetirement(bool $ligado): void
     {
@@ -192,6 +209,7 @@ class GoalsIndex extends Component
         $ligadoADivida = $this->linkType === 'debt';
         $ligadoAInvestimento = $this->linkType === 'investment';
         $dinheiro = ['nullable', 'string', 'max:20', 'regex:/^[0-9.,\s]*$/'];
+        $manualRendimento = ! $this->isRetirement && $this->returnSource === GoalReturnSource::Manual->value;
 
         if ($this->isRetirement && $ligadoADivida) {
             $this->addError('linkType', 'A aposentadoria calcula o valor pelo rendimento: ela não se liga a um consórcio.');
@@ -210,6 +228,8 @@ class GoalsIndex extends Component
             'installmentAmount' => $dinheiro,
             'currentAmount' => $dinheiro,
             'linkType' => ['nullable', 'in:investment,debt'],
+            'returnSource' => ['required', Rule::enum(GoalReturnSource::class)],
+            'returnMonthlyRate' => [$manualRendimento ? 'required' : 'nullable', 'string', 'max:8', 'regex:/^\d+([.,]\d{1,4})?$/'],
             'linkedInvestmentIds' => [$ligadoAInvestimento ? 'required' : 'nullable', 'array', 'max:30'],
             'linkedInvestmentIds.*' => ['string'],
             'linkedDebtId' => [$ligadoADivida ? 'required' : 'nullable', 'string'],
@@ -228,18 +248,26 @@ class GoalsIndex extends Component
             'retTax.regex' => 'Informe o percentual só com números (ex.: 15).',
             'retSafety.regex' => 'Informe o percentual só com números (ex.: 10).',
             'installmentAmount.regex' => 'Informe o valor só com números (ex.: 1500,00).',
+            'returnMonthlyRate.required' => 'Informe o rendimento ao mês.',
+            'returnMonthlyRate.regex' => 'Informe o rendimento só com números (ex.: 0,8).',
             'currentAmount.regex' => 'Informe o valor só com números (ex.: 5000,00).',
             'linkedInvestmentIds.required' => 'Escolha ao menos um investimento da lista.',
             'linkedInvestmentIds.max' => 'Escolha no máximo 30 investimentos.',
         ], [
             'name' => 'nome', 'estimatedValue' => 'valor do objetivo', 'targetDate' => 'data-alvo', 'installmentAmount' => 'quanto guardar por mês',
-            'currentAmount' => 'quanto já tem', 'linkedInvestmentIds' => 'investimentos', 'linkedDebtId' => 'consórcio', 'priority' => 'prioridade',
+            'currentAmount' => 'quanto já tem', 'returnMonthlyRate' => 'rendimento ao mês', 'linkedInvestmentIds' => 'investimentos', 'linkedDebtId' => 'consórcio', 'priority' => 'prioridade',
             'retManualCost' => 'custo de vida', 'retExtraPercent' => 'renda a mais', 'retManualRate' => 'rendimento ao mês',
             'retTax' => 'imposto de renda', 'retSafety' => 'margem de segurança',
         ]);
 
         $membro = $this->memberId !== '' && $this->membros()->contains('id', $this->memberId) ? $this->memberId : null;
         $privado = $membro !== null && $this->isPrivate;
+
+        $rendimento = $this->returnFields($ligadoAInvestimento, $ligadoADivida);
+
+        if ($rendimento === null) {
+            return;
+        }
 
         if ($this->isRetirement) {
             $conta = $this->retirementPreview($membro, $privado);
@@ -297,6 +325,7 @@ class GoalsIndex extends Component
                 : (($dados['installmentAmount'] ?? '') !== '' ? Money::parse($dados['installmentAmount']) : null),
             'current_amount' => ($dados['currentAmount'] ?? '') !== '' && ! $ligadoAInvestimento && ! $ligadoADivida ? Money::parse($dados['currentAmount']) : '0.00',
             'linked_debt_id' => $consorcio?->id,
+        ] + $rendimento + [
             'priority' => (int) ($dados['priority'] ?: ((int) Goal::query()->max('priority') + 1)),
             'status' => GoalStatus::from($dados['status']),
             'notes' => $dados['notes'] ?: null,
@@ -326,6 +355,41 @@ class GoalsIndex extends Component
         }
 
         $this->showForm = false;
+    }
+
+    /**
+     * Os campos do rendimento esperado, já em formato de banco; nulo (com o erro no campo) se a combinação não vale. Aposentadoria e consórcio não usam
+     * (têm a regra e as parcelas próprias): ficam em 'nenhum'. A taxa informada fica entre 0,01% e 5% ao mês (mais que isso é erro de digitação).
+     *
+     * @return array{return_source: GoalReturnSource, return_monthly_rate: ?string}|null
+     */
+    private function returnFields(bool $ligadoAInvestimento, bool $ligadoADivida): ?array
+    {
+        $fonte = GoalReturnSource::from($this->returnSource);
+
+        if ($this->isRetirement || $ligadoADivida || $fonte === GoalReturnSource::None) {
+            return ['return_source' => GoalReturnSource::None, 'return_monthly_rate' => null];
+        }
+
+        if ($fonte === GoalReturnSource::Investment) {
+            if (! $ligadoAInvestimento) {
+                $this->addError('returnSource', 'Para usar a taxa do investimento, ligue o objetivo a um investimento.');
+
+                return null;
+            }
+
+            return ['return_source' => $fonte, 'return_monthly_rate' => null];
+        }
+
+        $taxa = RetirementCalculator::parsePercent($this->returnMonthlyRate);
+
+        if ($taxa === null || bccomp($taxa, '0.01', 4) < 0 || bccomp($taxa, '5', 4) > 0) {
+            $this->addError('returnMonthlyRate', 'Informe um rendimento ao mês entre 0,01% e 5% (ex.: 0,8).');
+
+            return null;
+        }
+
+        return ['return_source' => $fonte, 'return_monthly_rate' => $taxa];
     }
 
     // ------------------------------------------------------------------ aposentadoria
@@ -641,6 +705,8 @@ class GoalsIndex extends Component
             'current_amount' => $semLigacao && preg_match('/^[0-9.,\s]+$/', $this->currentAmount) === 1 ? Money::parse($this->currentAmount) : '0.00',
             'installment_amount' => $consorcio === null && preg_match('/^[0-9.,\s]+$/', $this->installmentAmount) === 1 && $this->installmentAmount !== '' ? Money::parse($this->installmentAmount) : null,
             'linked_debt_id' => $consorcio?->id,
+            'return_source' => GoalReturnSource::tryFrom($this->returnSource) ?? GoalReturnSource::None,
+            'return_monthly_rate' => RetirementCalculator::parsePercent($this->returnMonthlyRate),
         ]);
         $objetivo->setRelation('investments', $investimentos);
         $objetivo->setRelation('linkedDebt', $consorcio);
@@ -676,9 +742,15 @@ class GoalsIndex extends Component
                 $linhas[] = 'Faltam '.Money::format($falta).' até '.$objetivo->target_date->format('d/m/Y').': cerca de '.Money::format($mensal).' por mês.';
             } elseif ($objetivo->target_date !== null) {
                 $linhas[] = 'A data-alvo já passou, então o Cerne não calcula quanto guardar por mês.';
+            } elseif (($vencimento = $objetivo->maturityHint()) !== null) {
+                $linhas[] = 'O investimento '.$vencimento['name'].' vence em '.$vencimento['date']->format('d/m/Y').'. Para chegar lá até o vencimento, guarde cerca de '.Money::format($vencimento['monthly']).' por mês.';
+            } elseif (($cenarios = $objetivo->scenarios()) !== []) {
+                $linhas[] = 'Sem data-alvo nem valor por mês, o Cerne mostra o que seria preciso guardar por mês: '.self::scenarioText($cenarios).'.';
             } else {
                 $linhas[] = 'Sem data-alvo, o Cerne não calcula quanto guardar por mês.';
             }
+
+            $linhas = array_merge($linhas, $this->returnLines($objetivo));
         }
 
         // A previsão com o aporte informado: a MESMA conta da lista (Goal::forecastLine). Na aposentadoria ela não vale: não conta rendimento.
@@ -706,6 +778,33 @@ class GoalsIndex extends Component
         }
 
         return $linhas;
+    }
+
+    /** "em 2 anos, R$ 20.000,00 por mês; em 3 anos, ...": os cenários de Goal::scenarios em uma frase (a mesma na lista e no "Ao salvar"). */
+    public static function scenarioText(array $cenarios): string
+    {
+        return collect($cenarios)->map(fn (array $c) => 'em '.$c['years'].' anos, '.Money::format($c['monthly']).' por mês')->implode('; ');
+    }
+
+    /**
+     * As linhas do "Ao salvar" sobre o rendimento: o que está sendo considerado (estimativa, antes do imposto) ou por que não foi possível usar a
+     * taxa do investimento. Vazio quando o objetivo não usa rendimento.
+     *
+     * @return list<string>
+     */
+    private function returnLines(Goal $objetivo): array
+    {
+        $retorno = $objetivo->expectedReturn();
+
+        if ($retorno === null) {
+            return [];
+        }
+
+        if ($retorno['rate'] === null) {
+            return [$retorno['problem']];
+        }
+
+        return ['Rendimento considerado: '.$retorno['text'].'. É uma estimativa: o rendimento real pode ser diferente, e o imposto de renda não está descontado.'];
     }
 
     // ------------------------------------------------------------------ leitura

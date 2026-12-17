@@ -81,7 +81,7 @@ class ConfigurationConsequenceTest extends TestCase
     {
         Livewire::test(GoalsIndex::class)->call('openForm')
             ->set('estimatedValue', '10000,00')
-            ->assertSee('Sem data-alvo, o Cerne não calcula quanto guardar por mês.')
+            ->assertSee('Sem data-alvo nem valor por mês, o Cerne mostra o que seria preciso guardar por mês: em 2 anos, R$ 416,66 por mês')
             ->set('targetDate', '2026-01-10')
             ->assertSee('A data-alvo já passou, então o Cerne não calcula quanto guardar por mês.');
     }
@@ -125,7 +125,7 @@ class ConfigurationConsequenceTest extends TestCase
             ->set('fundingMethod', 'installments')
             ->assertSee('Com a data, o Cerne calcula quanto guardar por mês.')
             ->assertSee('Só descreve o objetivo na lista.')
-            ->assertSee('Com ele, a tela estima em que mês o objetivo chega. Não conta rendimento.')
+            ->assertSee('Com ele, a tela estima em que mês o objetivo chega, contando o rendimento escolhido abaixo, se houver.')
             ->assertSee('É o valor que você informa e atualiza à mão. Com investimento ou consórcio ligado, ele não vale.');
     }
 
