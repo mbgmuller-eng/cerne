@@ -114,6 +114,14 @@
                         </select>
                     </div>
 
+                    @if ($billRecurrence === 'every_months' || $billRecurrence === 'every_days')
+                        <div wire:key="bill-field-interval">
+                            <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">{{ $billRecurrence === 'every_days' ? 'Repete a cada quantos dias' : 'Repete a cada quantos meses' }}</label>
+                            <input type="number" min="2" max="{{ $billRecurrence === 'every_days' ? 365 : 60 }}" wire:model.live.blur="billIntervalCount" class="input mt-1.5" placeholder="{{ $billRecurrence === 'every_days' ? 'Ex.: 45' : 'Ex.: 8' }}" data-bill-interval>
+                            @error('billIntervalCount') <p class="mt-1 text-xs text-red-700 dark:text-red-400">{{ $message }}</p> @enderror
+                        </div>
+                    @endif
+
                     @if ($billRecurrence === 'weekly')
                         <div wire:key="bill-field-due-weekday">
                             <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">Dia da semana</label>
@@ -128,6 +136,13 @@
                                 <option value="6">Sábado</option>
                             </select>
                             @error('billDueWeekday') <p class="mt-1 text-xs text-red-700 dark:text-red-400">{{ $message }}</p> @enderror
+                        </div>
+                    @elseif ($billRecurrence === 'every_days')
+                        <div wire:key="bill-field-first-due">
+                            <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">Primeiro vencimento</label>
+                            <input type="date" wire:model.live="billFirstDue" class="input mt-1.5" data-bill-first-due>
+                            @error('billFirstDue') <p class="mt-1 text-xs text-red-700 dark:text-red-400">{{ $message }}</p> @enderror
+                            <p class="mt-1 text-xs text-slate-400">As próximas datas contam daqui, de {{ $billIntervalCount !== '' ? $billIntervalCount : 'N' }} em {{ $billIntervalCount !== '' ? $billIntervalCount : 'N' }} dias.</p>
                         </div>
                     @else
                         @if ($billRecurrence === 'annual')
@@ -149,6 +164,15 @@
                             <p class="mt-1 text-xs text-slate-400">Dia 29, 30 ou 31 vale como o último dia nos meses mais curtos.</p>
                         </div>
                     @endif
+
+                    @unless ($billRecurrence === 'every_days')
+                        <div wire:key="bill-field-start-month">
+                            <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">Começa em</label>
+                            <input type="month" wire:model.live="billStartMonth" class="input mt-1.5" data-bill-start-month>
+                            @error('billStartMonth') <p class="mt-1 text-xs text-red-700 dark:text-red-400">{{ $message }}</p> @enderror
+                            <p class="mt-1 text-xs text-slate-400">Nada aparece antes deste mês.{{ $billRecurrence === 'every_months' ? ' Os meses contam a partir dele.' : '' }}</p>
+                        </div>
+                    @endunless
 
                     <div>
                         <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">Necessidade</label>
@@ -283,7 +307,7 @@
                     {{ $hasBills ? 'Nenhuma conta neste mês.' : 'Nenhuma conta fixa cadastrada.' }}
                 </p>
                 <p class="mt-1 text-xs text-slate-400">
-                    Contas fixas são as que se repetem — semanal, mensal ou anual: aluguel, internet, plano de saúde.
+                    Contas fixas são as que se repetem (semanal, mensal, anual ou a cada tantos meses ou dias): aluguel, internet, plano de saúde.
                 </p>
             </div>
         @else
@@ -297,7 +321,7 @@
                                 vence {{ $pagamento->due_date->format('d/m') }}
                                 @if ($conta->category) · {{ $conta->category->name }} @endif
                                 @if ($conta->member) · {{ $conta->member->name }} @endif
-                                @if ($conta->recurrence !== RecurrenceType::Monthly) · {{ $conta->recurrence->label() }} @endif
+                                @if ($conta->recurrence !== RecurrenceType::Monthly) · {{ $conta->recurrenceLabel() }} @endif
                                 @if ($conta->is_variable) · valor variável @endif
                                 @if ($conta->creditCard) · no cartão {{ $conta->creditCard->displayName() }} @endif
                                 @if ($conta->isFromDebt()) · <a href="{{ route('debts.show', $conta->debt_id) }}" class="text-brand-800 hover:underline dark:text-brand-300" data-conta-de-divida>parcela da dívida</a> @endif
@@ -342,6 +366,12 @@
                                 @if ($pagamento->paid_at)
                                     <span class="text-xs text-slate-400">em {{ $pagamento->paid_at->format('d/m') }}</span>
                                 @endif
+
+                                @if ($pagamento->status === FixedBillPaymentStatus::Paid && $confirmingUndoId !== $pagamento->id)
+                                    <x-acao tipo="desfazer" wire:click="confirmUndo('{{ $pagamento->id }}')" data-write data-desfazer-pagamento>Desfazer</x-acao>
+                                @elseif ($pagamento->status === FixedBillPaymentStatus::Skipped)
+                                    <x-acao tipo="desfazer" wire:click="undo('{{ $pagamento->id }}')" data-write data-reabrir-pulada>Desfazer</x-acao>
+                                @endif
                             @endif
 
                             @if ($confirmingDeleteBillId === $conta->id)
@@ -365,6 +395,15 @@
                                 </div>
                             @endif
                         </div>
+                        @if ($confirmingUndoId === $pagamento->id)
+                            <div class="w-full rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-500/20 sm:basis-full" data-desfazer-confirmacao>
+                                <p>Desfazer o pagamento de {{ $conta->name }}? {{ $this->undoText($pagamento) }}</p>
+                                <div class="mt-2 flex flex-wrap items-center gap-2">
+                                    <x-acao tipo="desfazer" icone="certo" wire:click="undo('{{ $pagamento->id }}')" data-desfazer-sim>Sim, desfazer</x-acao>
+                                    <x-acao icone="x" wire:click="cancelUndo">Não</x-acao>
+                                </div>
+                            </div>
+                        @endif
                     </li>
                 @endforeach
             </ul>
@@ -403,7 +442,7 @@
                     <div>
                         <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">Recorrência</label>
                         <select wire:model.live="incomeRecurrence" class="select mt-1.5 w-full">
-                            @foreach (RecurrenceType::options() as $valor => $rotulo)
+                            @foreach (RecurrenceType::basicOptions() as $valor => $rotulo)
                                 <option value="{{ $valor }}">{{ $rotulo }}</option>
                             @endforeach
                         </select>

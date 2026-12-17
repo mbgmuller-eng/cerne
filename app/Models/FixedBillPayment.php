@@ -21,7 +21,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 #[Fillable([
     'profile_id', 'fixed_bill_id', 'debt_installment_id', 'year', 'month', 'due_date',
-    'amount_paid', 'expected_amount', 'status', 'paid_at', 'expense_id', 'notes',
+    'amount_paid', 'expected_amount', 'status', 'paid_at', 'expense_id', 'expense_generated', 'notes',
 ])]
 class FixedBillPayment extends Model
 {
@@ -36,6 +36,7 @@ class FixedBillPayment extends Model
             'amount_paid' => 'decimal:2',
             'expected_amount' => 'decimal:2',
             'paid_at' => 'date',
+            'expense_generated' => 'boolean',
             'status' => FixedBillPaymentStatus::class,
         ];
     }

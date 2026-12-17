@@ -138,6 +138,64 @@ final class FormConsequence
     }
 
     /**
+     * O que "Desfazer" faz num vencimento pago de conta fixa (a conta é a de FixedBillService::undoPreview, a mesma que desfaz).
+     *
+     * @param  array{tipo: string, despesa: ?\App\Models\ExpenseRecord, conta: ?string, cartao: ?string, bloqueado: bool}  $previa
+     */
+    public static function undoBillPayment(array $previa): string
+    {
+        if ($previa['tipo'] === 'divida') {
+            return 'A parcela da dívida volta a ficar em aberto. A despesa dela continua no fluxo de caixa (se não for mais valer, exclua-a por lá).';
+        }
+
+        if ($previa['tipo'] === 'conciliado') {
+            return 'O lançamento do extrato continua como está. Só a conta volta a ficar em aberto.';
+        }
+
+        if ($previa['tipo'] === 'despesa') {
+            $despesa = $previa['despesa'];
+            $quanto = Money::format($despesa->amount);
+
+            if ($previa['bloqueado']) {
+                return 'Não dá para desfazer: o lançamento de '.$quanto.' está em uma fatura de cartão já paga. Estorne o pagamento da fatura primeiro.';
+            }
+
+            if ($previa['cartao'] !== null) {
+                return 'O lançamento de '.$quanto.' sai da fatura do cartão '.$previa['cartao'].' e o total dela é refeito. A conta volta a ficar em aberto.';
+            }
+
+            return 'O lançamento de '.$quanto.' é excluído do fluxo de caixa e '.($previa['conta'] ?? 'a conta bancária').' volta a ter esse valor. A conta volta a ficar em aberto.';
+        }
+
+        return 'A conta volta a ficar em aberto. Nenhum lançamento é alterado (este pagamento não criou despesa).';
+    }
+
+    /** Edição de conta fixa que muda a forma de pagamento: o que acontece com os pagamentos já feitos neste mês e nos seguintes. */
+    public static function repostBillPayments(int $pagos, bool $paraCartao, bool $paraConta): string
+    {
+        $quantos = $pagos === 1 ? '1 pagamento já feito' : $pagos.' pagamentos já feitos';
+        $destino = $paraCartao ? 'entra na fatura do novo cartão' : ($paraConta ? 'passa a debitar a nova conta' : 'fica sem lançamento no fluxo de caixa');
+
+        return $quantos.' neste mês e nos seguintes serão refeitos: o lançamento antigo, se houver, é excluído (o saldo da conta antiga volta ou o total da fatura antiga cai) e o pagamento '.$destino.'. Pagamentos de meses anteriores, os conciliados com o extrato e os de fatura já paga ficam como estão.';
+    }
+
+    /** Quando a conta fixa começa: nada aparece antes do mês de início. */
+    public static function billStart(CarbonImmutable $inicio, bool $noCartao): ?string
+    {
+        $hoje = CarbonImmutable::now()->startOfMonth();
+
+        if ($inicio->startOfMonth()->greaterThan($hoje)) {
+            return 'A conta começa em '.$inicio->translatedFormat('F \d\e Y').': só a partir de lá ela gera vencimentos.';
+        }
+
+        if ($inicio->startOfMonth()->equalTo($hoje)) {
+            return null;
+        }
+
+        return 'A conta começa em '.$inicio->translatedFormat('F \d\e Y').'. Os meses desde lá aparecem ao abri-los e, como já passaram, entram como vencidos'.($noCartao ? ' (no cartão, a cobrança é lançada na fatura daquele mês)' : '').'.';
+    }
+
+    /**
      * O que "Registrar acordo" faz: as parcelas que nascem (a entrada, quando há, é a 1ª) e o desconto sobre o saldo de hoje. O cronograma sai de
      * DebtService::agreementSchedule, a MESMA conta que grava.
      *

@@ -19,7 +19,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable([
     'profile_id', 'member_id', 'name', 'amount', 'due_day', 'recurrence', 'due_weekday',
     'due_month', 'bank_account_id', 'credit_card_id', 'necessity', 'category_id', 'subcategory_id',
-    'is_variable', 'is_active', 'notes', 'is_private', 'debt_id', 'auto_ended_at',
+    'is_variable', 'is_active', 'notes', 'is_private', 'debt_id', 'auto_ended_at', 'starts_on', 'interval_count',
 ])]
 class FixedBill extends Model
 {
@@ -38,6 +38,8 @@ class FixedBill extends Model
             'is_active' => 'boolean',
             'is_private' => 'boolean',
             'auto_ended_at' => 'datetime',
+            'starts_on' => 'date',
+            'interval_count' => 'integer',
         ];
     }
 
@@ -88,19 +90,90 @@ class FixedBill extends Model
      *
      * Mensal e anual: no máximo uma. Semanal: normalmente 4, às vezes 5 —
      * é por isso que a idempotência de FixedBillPayment é por due_date, não
-     * mais por (ano, mês) sozinho (ver migration 2026_08_25_100001).
+     * mais por (ano, mês) sozinho (ver migration 2026_08_25_100001). "A cada N
+     * meses" cai no dia da conta a cada N meses contados do mês em que ela
+     * começa; "a cada N dias" conta de N em N dias a partir do primeiro
+     * vencimento (starts_on).
+     *
+     * Nada antes do mês em que a conta começa (starts_on): abrir um mês
+     * passado na tela não pode inventar vencimento de uma conta que ainda
+     * não existia.
      *
      * @return list<CarbonImmutable>
      */
     public function occurrencesInMonth(int $year, int $month): array
     {
-        return match ($this->recurrence) {
+        $datas = match ($this->recurrence) {
             RecurrenceType::Monthly => [$this->dayInMonth($year, $month, $this->due_day)],
             RecurrenceType::Annual => $this->due_month === $month
                 ? [$this->dayInMonth($year, $month, $this->due_day)]
                 : [],
             RecurrenceType::Weekly => $this->weeklyOccurrences($year, $month),
+            RecurrenceType::EveryMonths => $this->everyMonthsOccurrences($year, $month),
+            RecurrenceType::EveryDays => $this->everyDaysOccurrences($year, $month),
         };
+
+        if ($this->starts_on === null) {
+            return $datas;
+        }
+
+        $inicio = CarbonImmutable::parse($this->starts_on)->startOfMonth();
+
+        return array_values(array_filter($datas, fn (CarbonImmutable $d) => $d->greaterThanOrEqualTo($inicio)));
+    }
+
+    /** O rótulo da recorrência já com o "N": "Mensal", "A cada 8 meses", "A cada 45 dias". */
+    public function recurrenceLabel(): string
+    {
+        $n = (int) $this->interval_count;
+
+        return match ($this->recurrence) {
+            RecurrenceType::EveryMonths => 'A cada '.$n.' '.($n === 1 ? 'mês' : 'meses'),
+            RecurrenceType::EveryDays => 'A cada '.$n.' '.($n === 1 ? 'dia' : 'dias'),
+            default => $this->recurrence->label(),
+        };
+    }
+
+    /** @return list<CarbonImmutable> */
+    private function everyMonthsOccurrences(int $year, int $month): array
+    {
+        if ($this->starts_on === null || ! $this->interval_count || $this->due_day === null) {
+            return [];
+        }
+
+        $inicio = CarbonImmutable::parse($this->starts_on);
+        $meses = ($year * 12 + $month) - ($inicio->year * 12 + $inicio->month);
+
+        return $meses >= 0 && $meses % $this->interval_count === 0
+            ? [$this->dayInMonth($year, $month, $this->due_day)]
+            : [];
+    }
+
+    /** @return list<CarbonImmutable> */
+    private function everyDaysOccurrences(int $year, int $month): array
+    {
+        if ($this->starts_on === null || ! $this->interval_count) {
+            return [];
+        }
+
+        $primeiro = CarbonImmutable::parse($this->starts_on)->startOfDay();
+        $inicioDoMes = CarbonImmutable::create($year, $month, 1)->startOfDay();
+        $fimDoMes = $inicioDoMes->endOfMonth();
+        $passo = $this->interval_count;
+
+        // Pula direto para o primeiro vencimento que não é anterior ao mês, sem andar de N em N desde o começo.
+        $atras = (int) $primeiro->diffInDays($inicioDoMes, false);
+        $saltos = $atras > 0 ? intdiv($atras + $passo - 1, $passo) : 0;
+        $data = $primeiro->addDays($saltos * $passo);
+
+        $datas = [];
+
+        while ($data->lessThanOrEqualTo($fimDoMes)) {
+            $datas[] = $data;
+            $data = $data->addDays($passo);
+        }
+
+        return $datas;
     }
 
     /**

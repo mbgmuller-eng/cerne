@@ -67,8 +67,9 @@ class FixedBillsEditDeleteTest extends TestCase
         self::assertSame(1, FixedBill::withoutProfileScope()->where('profile_id', $perfil->id)->count());
     }
 
-    public function test_excluir_conta_fixa_desativa_e_pula_vencimentos_em_aberto_mas_preserva_o_ja_pago(): void
+    public function test_excluir_conta_fixa_desativa_e_apaga_os_vencimentos_por_vir_mas_preserva_o_ja_pago(): void
     {
+        \Carbon\CarbonImmutable::setTestNow('2026-09-20 10:00:00');
         [$perfil, $membro] = $this->criarPerfil();
         $categoria = ExpenseCategory::factory()->create();
         $conta = FixedBill::factory()->for($perfil, 'profile')->create([
@@ -92,12 +93,14 @@ class FixedBillsEditDeleteTest extends TestCase
         // O que já foi pago é fluxo de caixa real — intocado.
         self::assertSame(FixedBillPaymentStatus::Paid, $vencimento->fresh()->status);
 
-        // O que ainda estava em aberto vira "pulado" — não cobra mais.
-        self::assertSame(FixedBillPaymentStatus::Skipped, $proximoVencimento->fresh()->status);
+        // O que ainda estava por vir some (nunca fica como "pulada"): do mês da exclusão em diante a conta não existe.
+        self::assertNull(FixedBillPayment::withoutProfileScope()->find($proximoVencimento->id));
 
         // E não gera vencimento novo pra mês nenhum daqui pra frente.
         $criados = app(FixedBillService::class)->generateForMonth(2026, 11);
         self::assertSame(0, $criados);
+
+        \Carbon\CarbonImmutable::setTestNow();
     }
 
     public function test_editar_receita_recorrente_atualiza_os_campos(): void

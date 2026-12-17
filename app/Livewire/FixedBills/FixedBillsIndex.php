@@ -80,6 +80,9 @@ class FixedBillsIndex extends Component
 
     public ?string $confirmingDeleteBillId = null;
 
+    /** Vencimento pago cujo "Desfazer" está esperando confirmação. */
+    public ?string $confirmingUndoId = null;
+
     public string $billName = '';
 
     public string $billAmount = '';
@@ -91,6 +94,15 @@ class FixedBillsIndex extends Component
     public string $billDueWeekday = '';
 
     public string $billDueMonth = '';
+
+    /** O "N" de "a cada N meses" e "a cada N dias". */
+    public string $billIntervalCount = '';
+
+    /** Mês em que a conta começa (AAAA-MM): nada aparece antes dele. */
+    public string $billStartMonth = '';
+
+    /** Primeiro vencimento (AAAA-MM-DD) de "a cada N dias": as próximas datas contam dele. */
+    public string $billFirstDue = '';
 
     public string $billNecessity = '';
 
@@ -162,6 +174,7 @@ class FixedBillsIndex extends Component
         $hoje = CarbonImmutable::now();
         $this->year ??= $hoje->year;
         $this->month ??= $hoje->month;
+        $this->billStartMonth = $hoje->format('Y-m');
 
         // Garante que o mês visto tem seus vencimentos — o usuário pode
         // navegar para um mês futuro antes de o cron chegar nele.
@@ -276,6 +289,46 @@ class FixedBillsIndex extends Component
         session()->flash('status', 'Pagamento registrado.');
     }
 
+    public function confirmUndo(string $paymentId): void
+    {
+        $this->confirmingUndoId = $paymentId;
+    }
+
+    public function cancelUndo(): void
+    {
+        $this->confirmingUndoId = null;
+    }
+
+    /** Desfaz o pagamento (ver FixedBillService::unpay) e, no vencimento pulado, volta a deixá-lo em aberto. */
+    public function undo(string $paymentId, FixedBillService $service): void
+    {
+        $pagamento = FixedBillPayment::with('fixedBill')->findOrFail($paymentId);
+        $this->confirmingUndoId = null;
+
+        try {
+            if ($pagamento->status === FixedBillPaymentStatus::Skipped) {
+                $service->reopen($pagamento);
+                session()->flash('status', 'A conta voltou a ficar em aberto.');
+
+                return;
+            }
+
+            $service->unpay($pagamento);
+        } catch (\InvalidArgumentException $e) {
+            session()->flash('status', $e->getMessage());
+
+            return;
+        }
+
+        session()->flash('status', 'Pagamento desfeito: a conta voltou a ficar em aberto.');
+    }
+
+    /** O que "Desfazer" vai fazer neste vencimento, em frase (mostrada antes de confirmar). */
+    public function undoText(FixedBillPayment $pagamento): string
+    {
+        return FormConsequence::undoBillPayment(app(FixedBillService::class)->undoPreview($pagamento));
+    }
+
     public function skip(string $paymentId, FixedBillService $service): void
     {
         $service->skip(FixedBillPayment::findOrFail($paymentId), 'Pulada pelo usuário');
@@ -358,6 +411,10 @@ class FixedBillsIndex extends Component
         $this->billDueDay = $conta->due_day ? (string) $conta->due_day : '';
         $this->billDueWeekday = $conta->recurrence === RecurrenceType::Weekly && $conta->due_weekday !== null ? (string) $conta->due_weekday : '';
         $this->billDueMonth = $conta->recurrence === RecurrenceType::Annual && $conta->due_month ? (string) $conta->due_month : '';
+        $this->billIntervalCount = $conta->recurrence->usesInterval() && $conta->interval_count ? (string) $conta->interval_count : '';
+        $inicio = $conta->starts_on ?? $conta->created_at;
+        $this->billStartMonth = $inicio->format('Y-m');
+        $this->billFirstDue = $conta->recurrence === RecurrenceType::EveryDays && $conta->starts_on !== null ? $conta->starts_on->format('Y-m-d') : '';
         $this->billNecessity = $conta->necessity?->value ?? '';
         $this->billCategoryId = $conta->category_id ?? '';
         $this->billSubcategoryId = $conta->subcategory_id ?? '';
@@ -401,9 +458,12 @@ class FixedBillsIndex extends Component
             'billName' => ['required', 'string', 'max:255'],
             'billAmount' => ['required', 'numeric', 'gt:0'],
             'billRecurrence' => ['required', Rule::enum(RecurrenceType::class)],
-            'billDueDay' => ['required_if:billRecurrence,monthly,annual', 'nullable', 'integer', 'between:1,31'],
+            'billDueDay' => ['required_if:billRecurrence,monthly,annual,every_months', 'nullable', 'integer', 'between:1,31'],
             'billDueWeekday' => ['required_if:billRecurrence,weekly', 'nullable', 'integer', 'between:0,6'],
             'billDueMonth' => ['required_if:billRecurrence,annual', 'nullable', 'integer', 'between:1,12'],
+            'billIntervalCount' => ['required_if:billRecurrence,every_months,every_days', 'nullable', 'integer', $this->billRecurrence === 'every_days' ? 'between:2,365' : 'between:2,60'],
+            'billStartMonth' => ['required_unless:billRecurrence,every_days', 'nullable', 'date_format:Y-m'],
+            'billFirstDue' => ['required_if:billRecurrence,every_days', 'nullable', 'date_format:Y-m-d'],
             'billNecessity' => ['required', Rule::enum(Necessity::class)],
             'billCategoryId' => ['required'],
             'billSubcategoryId' => ['nullable'],
@@ -419,6 +479,13 @@ class FixedBillsIndex extends Component
             'billDueDay.required_if' => 'Informe o dia do vencimento.',
             'billDueWeekday.required_if' => 'Escolha o dia da semana.',
             'billDueMonth.required_if' => 'Escolha o mês do vencimento.',
+            'billIntervalCount.required_if' => 'Informe de quanto em quanto tempo a conta se repete.',
+            'billIntervalCount.integer' => 'Informe só o número, como 8.',
+            'billIntervalCount.between' => $this->billRecurrence === 'every_days' ? 'Informe de 2 a 365 dias.' : 'Informe de 2 a 60 meses.',
+            'billStartMonth.required_unless' => 'Informe o mês em que a conta começa.',
+            'billStartMonth.date_format' => 'Informe o mês em que a conta começa.',
+            'billFirstDue.required_if' => 'Informe a data do primeiro vencimento.',
+            'billFirstDue.date_format' => 'Informe a data do primeiro vencimento.',
         ], attributes: [
             'billName' => 'nome',
             'billAmount' => 'valor',
@@ -448,6 +515,7 @@ class FixedBillsIndex extends Component
             'amount' => $data['billAmount'],
             'recurrence' => RecurrenceType::from($data['billRecurrence']),
             ...$this->dueFields($data['billRecurrence'], $data['billDueDay'], $data['billDueWeekday'], $data['billDueMonth']),
+            ...$this->scheduleFields($data['billRecurrence'], $data['billStartMonth'] ?? '', $data['billFirstDue'] ?? '', $data['billIntervalCount'] ?? ''),
             'necessity' => Necessity::from($data['billNecessity']),
             'category_id' => $categoria->id,
             'subcategory_id' => $subcategoriaId,
@@ -469,7 +537,18 @@ class FixedBillsIndex extends Component
             }
 
             $service->update($editada, $dados);
-            session()->flash('status', 'Conta fixa atualizada.');
+
+            $aviso = 'Conta fixa atualizada.';
+
+            if ($service->repostedPayments > 0) {
+                $aviso .= ' '.($service->repostedPayments === 1 ? '1 pagamento já feito foi refeito' : $service->repostedPayments.' pagamentos já feitos foram refeitos').' na nova forma de pagamento.';
+            }
+
+            if ($service->keptPayments > 0) {
+                $aviso .= ' '.($service->keptPayments === 1 ? '1 pagamento ficou' : $service->keptPayments.' pagamentos ficaram').' como estava: conciliado com o extrato ou em fatura de cartão já paga.';
+            }
+
+            session()->flash('status', $aviso);
         } else {
             $service->create($dados);
             session()->flash('status', 'Conta fixa cadastrada.');
@@ -525,21 +604,44 @@ class FixedBillsIndex extends Component
         $inteiro = fn (?string $v): ?int => $v !== null && $v !== '' && ctype_digit($v) ? (int) $v : null;
 
         return [
-            'due_day' => in_array($tipo, [RecurrenceType::Monthly, RecurrenceType::Annual], true) ? $inteiro($dia) : null,
+            'due_day' => in_array($tipo, [RecurrenceType::Monthly, RecurrenceType::Annual, RecurrenceType::EveryMonths], true) ? $inteiro($dia) : null,
             'due_weekday' => $tipo === RecurrenceType::Weekly ? $inteiro($semana) : null,
             'due_month' => $tipo === RecurrenceType::Annual ? $inteiro($mes) : null,
+        ];
+    }
+
+    /**
+     * Início e "N" da conta: "a cada N dias" começa no primeiro vencimento (a data exata); as outras, no primeiro dia do mês escolhido.
+     * O "N" só vale nas recorrências que o usam (campo escondido não grava lixo).
+     *
+     * @return array{starts_on: ?string, interval_count: ?int}
+     */
+    private function scheduleFields(string $recorrencia, string $mesInicio, string $primeiroVencimento, string $intervalo): array
+    {
+        $tipo = RecurrenceType::tryFrom($recorrencia);
+
+        if ($tipo === null) {
+            return ['starts_on' => null, 'interval_count' => null];
+        }
+
+        return [
+            'starts_on' => $tipo === RecurrenceType::EveryDays
+                ? ($primeiroVencimento !== '' ? $primeiroVencimento : null)
+                : ($mesInicio !== '' ? $mesInicio.'-01' : null),
+            'interval_count' => $tipo->usesInterval() && ctype_digit($intervalo) ? (int) $intervalo : null,
         ];
     }
 
     private function resetBillForm(): void
     {
         $this->reset(
-            'billName', 'billAmount', 'billDueDay', 'billDueWeekday', 'billDueMonth', 'billNecessity',
+            'billName', 'billAmount', 'billDueDay', 'billDueWeekday', 'billDueMonth', 'billIntervalCount', 'billFirstDue', 'billNecessity',
             'billCategoryId', 'billSubcategoryId', 'billNewSubcategory',
             'billMemberId', 'billIsPrivate', 'billBankAccountId', 'billCreditCardId', 'billIsVariable', 'billNotes', 'editingBillId',
         );
         $this->billRecurrence = 'monthly';
         $this->billPaymentMethod = 'conta';
+        $this->billStartMonth = CarbonImmutable::now()->format('Y-m');
         $this->resetErrorBag();
     }
 
@@ -664,7 +766,7 @@ class FixedBillsIndex extends Component
         $data = $this->validate([
             'incomeName' => ['required', 'string', 'max:255'],
             'incomeAmount' => ['required', 'numeric', 'gt:0'],
-            'incomeRecurrence' => ['required', Rule::enum(RecurrenceType::class)],
+            'incomeRecurrence' => ['required', Rule::enum(RecurrenceType::class)->only(RecurrenceType::basic())],
             'incomeDueDay' => ['required_if:incomeRecurrence,monthly,annual', 'nullable', 'integer', 'between:1,31'],
             'incomeDueWeekday' => ['required_if:incomeRecurrence,weekly', 'nullable', 'integer', 'between:0,6'],
             'incomeDueMonth' => ['required_if:incomeRecurrence,annual', 'nullable', 'integer', 'between:1,12'],
@@ -813,15 +915,18 @@ class FixedBillsIndex extends Component
      *
      * @return list<CarbonImmutable>
      */
-    private function datasDoMes(FixedBill|RecurringIncome $modelo, string $recorrencia, string $dia, string $semana, string $mes): array
+    private function datasDoMes(FixedBill|RecurringIncome $modelo, string $recorrencia, string $dia, string $semana, string $mes, array $agenda = []): array
     {
         $tipo = RecurrenceType::tryFrom($recorrencia);
         $diaValido = ctype_digit($dia) && (int) $dia >= 1 && (int) $dia <= 31;
+        $intervaloValido = ($agenda['interval_count'] ?? null) !== null && ($agenda['starts_on'] ?? null) !== null;
 
         $completo = match ($tipo) {
             RecurrenceType::Monthly => $diaValido,
             RecurrenceType::Annual => $diaValido && ctype_digit($mes) && (int) $mes >= 1 && (int) $mes <= 12,
             RecurrenceType::Weekly => ctype_digit($semana) && (int) $semana <= 6,
+            RecurrenceType::EveryMonths => $diaValido && $intervaloValido,
+            RecurrenceType::EveryDays => $intervaloValido,
             default => false,
         };
 
@@ -835,9 +940,26 @@ class FixedBillsIndex extends Component
             'due_day' => $diaValido ? (int) $dia : null,
             'due_weekday' => ctype_digit($semana) ? (int) $semana : null,
             'due_month' => ctype_digit($mes) ? (int) $mes : null,
+            ...($modelo instanceof FixedBill ? ['starts_on' => $agenda['starts_on'] ?? null, 'interval_count' => $agenda['interval_count'] ?? null] : []),
         ]);
 
         return $modelo->occurrencesInMonth($hoje->year, $hoje->month);
+    }
+
+    /** A data em que a conta começa, como o formulário a descreve agora (nula enquanto o campo não está preenchido ou é inválido). */
+    private function startsOnForPreview(): ?CarbonImmutable
+    {
+        $campo = $this->scheduleFields($this->billRecurrence, $this->billStartMonth, $this->billFirstDue, $this->billIntervalCount)['starts_on'];
+
+        if ($campo === null) {
+            return null;
+        }
+
+        try {
+            return CarbonImmutable::createFromFormat('Y-m-d', $campo)?->startOfDay();
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /**
@@ -853,9 +975,30 @@ class FixedBillsIndex extends Component
         }
 
         if ($this->editingBillId !== null) {
-            $linhas = ['Valor, categoria e conta (ou cartão) valem a partir do próximo pagamento. O dia do vencimento vale só para meses ainda não gerados.'];
+            $linhas = ['Valor e categoria valem a partir do próximo pagamento. O dia do vencimento vale só para meses ainda não gerados.'];
 
-            $antes = FixedBill::query()->whereKey($this->editingBillId)->first(['credit_card_id', 'bank_account_id']);
+            $antes = FixedBill::query()->whereKey($this->editingBillId)->first(['id', 'credit_card_id', 'bank_account_id', 'starts_on', 'created_at', 'recurrence']);
+
+            // A forma de pagamento mudou: os pagamentos já feitos neste mês e nos seguintes são refeitos (ver FixedBillService::update).
+            $novoCartao = $this->billPaymentMethod === 'cartao' && $this->billCreditCardId !== '' ? $this->billCreditCardId : null;
+            $novaConta = $this->billPaymentMethod === 'conta' && $this->billBankAccountId !== '' ? $this->billBankAccountId : null;
+
+            if ($antes !== null && ($novoCartao !== $antes->credit_card_id || $novaConta !== $antes->bank_account_id)) {
+                $pagos = app(FixedBillService::class)->paidFromThisMonth($antes);
+
+                if ($pagos > 0) {
+                    $linhas[] = FormConsequence::repostBillPayments($pagos, $novoCartao !== null, $novaConta !== null);
+                }
+            }
+
+            // O início passou para mais tarde: o que estava em aberto antes dele sai.
+            $inicioNovo = $this->startsOnForPreview();
+            $inicioAntigo = ($antes?->starts_on ?? $antes?->created_at)?->startOfMonth();
+
+            if ($inicioNovo !== null && $inicioAntigo !== null && $inicioNovo->startOfMonth()->greaterThan($inicioAntigo)) {
+                $linhas[] = 'Como a conta passa a começar em '.$inicioNovo->translatedFormat('F \d\e Y').', os vencimentos em aberto de antes disso são removidos. O que já foi pago fica.';
+            }
+
             $passouAoCartao = $this->billPaymentMethod === 'cartao' && $this->billCreditCardId !== '' && $antes?->credit_card_id !== $this->billCreditCardId;
 
             if ($passouAoCartao) {
@@ -873,17 +1016,28 @@ class FixedBillsIndex extends Component
         }
 
         $linhas = [];
-        $criacao = FormConsequence::recurringCreation($this->datasDoMes(new FixedBill, $this->billRecurrence, $this->billDueDay, $this->billDueWeekday, $this->billDueMonth));
+        $agenda = $this->scheduleFields($this->billRecurrence, $this->billStartMonth, $this->billFirstDue, $this->billIntervalCount);
+        $criacao = FormConsequence::recurringCreation($this->datasDoMes(new FixedBill, $this->billRecurrence, $this->billDueDay, $this->billDueWeekday, $this->billDueMonth, $agenda));
 
         if ($criacao !== null) {
             $linhas[] = $criacao;
+        }
+
+        $inicio = $this->startsOnForPreview();
+
+        if ($inicio !== null) {
+            $linhaInicio = FormConsequence::billStart($inicio, $this->billPaymentMethod === 'cartao');
+
+            if ($linhaInicio !== null) {
+                $linhas[] = $linhaInicio;
+            }
         }
 
         $categoria = $this->billFormCategories->firstWhere('id', $this->billCategoryId)?->name ?? 'a categoria escolhida';
 
         if ($this->billPaymentMethod === 'cartao') {
             $cartao = $cartoes->firstWhere('id', $this->billCreditCardId);
-            $datas = $this->datasDoMes(new FixedBill, $this->billRecurrence, $this->billDueDay, $this->billDueWeekday, $this->billDueMonth);
+            $datas = $this->datasDoMes(new FixedBill, $this->billRecurrence, $this->billDueDay, $this->billDueWeekday, $this->billDueMonth, $agenda);
 
             return [...$linhas, ...FormConsequence::payBillOnCard($cartao, $this->billAmount, $this->billIsVariable, $categoria, $datas[0] ?? null)];
         }

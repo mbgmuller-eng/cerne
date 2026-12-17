@@ -77,6 +77,8 @@ class RecurringIncome extends Model
                 ? [$this->dayInMonth($year, $month, $this->due_day)]
                 : [],
             RecurrenceType::Weekly => $this->weeklyOccurrences($year, $month),
+            // "A cada N" só existe na conta fixa; a receita recorrente nunca recebe estes valores.
+            RecurrenceType::EveryMonths, RecurrenceType::EveryDays => [],
         };
     }
 
