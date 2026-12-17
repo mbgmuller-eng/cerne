@@ -8,7 +8,7 @@
 <div class="space-y-6">
     <div>
         <h1 class="font-display text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">Minha semana</h1>
-        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">O que pede atenção nos acompanhamentos dos seus clientes.</p>
+        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">Reuniões, prazos e retornos no calendário, e o que pede atenção nos acompanhamentos dos seus clientes.</p>
     </div>
 
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -28,6 +28,11 @@
             <p class="eyebrow">Clientes sem reunião marcada</p>
             <p class="figure mt-2 text-2xl font-medium text-slate-900 dark:text-white">{{ $dados['counts']['without_meeting'] }}</p>
         </div>
+    </div>
+
+    {{-- O mesmo calendário da Agenda (e da Saúde): semana por padrão, com mês e dia. --}}
+    <div data-minha-semana-calendario class="space-y-6">
+        @include('livewire.consultant.partials.agenda-calendar')
     </div>
 
     <div class="grid gap-6 lg:grid-cols-2 *:min-w-0">

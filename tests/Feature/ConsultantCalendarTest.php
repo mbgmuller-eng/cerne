@@ -9,6 +9,7 @@ use App\Enums\EngagementTaskStatus;
 use App\Enums\MemberRole;
 use App\Enums\UserRole;
 use App\Livewire\Consultant\ConsultantCalendar;
+use App\Livewire\Consultant\EngagementWeek;
 use App\Models\ConsultantClient;
 use App\Models\EngagementMeeting;
 use App\Models\EngagementTask;
@@ -300,5 +301,85 @@ class ConsultantCalendarTest extends TestCase
     public function test_a_rota_abre_para_o_consultor(): void
     {
         $this->get(route('consultant.calendar'))->assertOk()->assertSee('Agenda');
+    }
+
+    // ------------------------------------------------------------------ Minha semana
+
+    public function test_minha_semana_mostra_o_mesmo_calendario_da_agenda_e_abre_na_semana(): void
+    {
+        $this->reuniao(['scheduled_at' => CarbonImmutable::parse('2026-10-22 14:30:00')]);
+        $this->tarefa();
+        $this->lead();
+
+        $semana = Livewire::test(EngagementWeek::class)
+            ->assertSet('calView', 'week')
+            ->assertSeeHtml('data-minha-semana-calendario')
+            ->assertSee('Helen Ferry')->assertSee('Maria Lead')->assertSee('Enviar extratos');
+
+        $agenda = Livewire::test(ConsultantCalendar::class)->call('setCalView', 'week');
+
+        self::assertSame(
+            array_keys($agenda->viewData('calendario')['by_key']),
+            array_keys($semana->viewData('calendario')['by_key']),
+            'a Minha semana e a Agenda mostram os mesmos compromissos',
+        );
+        $quinta = collect($semana->viewData('calendario')['days'])->firstWhere('date', '2026-10-22');
+        self::assertSame(22.5, $quinta['timed'][0]['top']);
+    }
+
+    public function test_minha_semana_continua_mostrando_o_que_pede_atencao(): void
+    {
+        $this->reuniao();
+
+        Livewire::test(EngagementWeek::class)->assertSee('Próximas reuniões')->assertSee('Reuniões nos próximos 7 dias');
+    }
+
+    public function test_minha_semana_respeita_a_visao_da_url_e_navega_pelo_calendario(): void
+    {
+        Livewire::test(EngagementWeek::class)
+            ->call('nextPeriod')->assertSet('calDate', '2026-10-27')
+            ->call('goToToday')->assertSet('calDate', '2026-10-20')
+            ->call('setCalView', 'day')->assertSet('calView', 'day');
+
+        // Por último: os parâmetros de endereço do teste ficam valendo para as montagens seguintes.
+        Livewire::withQueryParams(['visao' => 'month'])->test(EngagementWeek::class)->assertSet('calView', 'month');
+    }
+
+    public function test_minha_semana_abre_o_detalhe_e_filtra_por_tipo(): void
+    {
+        $reuniao = $this->reuniao(['agenda' => 'Revisar orçamento']);
+        $this->tarefa();
+
+        $teste = Livewire::test(EngagementWeek::class)
+            ->call('openCalendarEvent', 'reuniao:'.$reuniao->id)->assertSee('Revisar orçamento')->assertSee('Abrir o acompanhamento')
+            ->call('toggleType', 'tasks')->call('toggleType', 'leads');
+
+        self::assertSame(['meetings'], $teste->get('types'));
+        self::assertSame(['reuniao:'.$reuniao->id], array_keys($teste->viewData('calendario')['by_key']));
+    }
+
+    public function test_minha_semana_nao_mostra_compromisso_de_outro_consultor(): void
+    {
+        $outro = User::factory()->consultant()->create(['name' => 'Outro Consultor']);
+        $this->reuniao(['scheduled_at' => CarbonImmutable::parse('2026-10-22 09:00:00')], null, $outro);
+        $this->lead(['name' => 'Lead de outro'], $outro);
+
+        Livewire::test(EngagementWeek::class)->assertDontSee('Lead de outro');
+        self::assertSame([], array_keys(Livewire::test(EngagementWeek::class)->viewData('calendario')['by_key']));
+    }
+
+    public function test_minha_semana_continua_barrando_quem_nao_e_consultor(): void
+    {
+        $this->actingAs($this->cliente);
+        Livewire::test(EngagementWeek::class)->assertForbidden();
+
+        $corretor = User::factory()->create(['role' => UserRole::Broker]);
+        $this->actingAs($corretor);
+        Livewire::test(EngagementWeek::class)->assertForbidden();
+    }
+
+    public function test_a_rota_da_minha_semana_abre_com_o_calendario(): void
+    {
+        $this->get(route('consultant.week'))->assertOk()->assertSee('Minha semana')->assertSee('data-minha-semana-calendario', false);
     }
 }

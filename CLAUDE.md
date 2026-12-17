@@ -831,6 +831,7 @@ Um módulo só desenha o calendário: `<x-calendar>` (mês, semana e dia, no est
   A privacidade é a da Agenda de Saúde (consultor não vê nada).
 - **Agenda do profissional** (`ConsultantCalendar`, `ConsultantAgendaService`, rota `/agenda`): reuniões, prazos de tarefas e retornos de
   leads (`leads.next_action_at`), só do que é do profissional e dos clientes com vínculo ativo. Corretor só vê leads. É só leitura.
+  **O mesmo calendário aparece em "Minha semana"** (`EngagementWeek`, abre na visão de semana, acima das listas de atenção): os dois usam o trait `ShowsProfessionalAgenda` (filtro por tipo e eventos) e a parte `partials/agenda-calendar`; mudou a agenda, muda nas duas telas. Teste: `ConsultantCalendarTest`.
 - Celular: a grade de horários vira lista por dia e o mês mostra pontos. Classe de layout nova exige `npm run build` (assets versionados).
 ### Acompanhamento (consultor financeiro e cliente)
 

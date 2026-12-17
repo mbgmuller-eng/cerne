@@ -23,7 +23,7 @@
         ['carteira', 'Painel da carteira', 'carteira-consultor', 'Painel da carteira de um consultor financeiro',
             'Todos os clientes vinculados em uma tela: patrimônio investido mês a mês, prêmios de seguro, composição da carteira entre individual e casal, e quem ainda não tem seguro de vida.'],
         ['semana', 'Minha semana', 'semana', 'Minha semana: reuniões, tarefas e demandas dos clientes',
-            'O que pede atenção nos acompanhamentos: reuniões dos próximos 7 dias, tarefas vencidas, demandas para responder, atas por registrar e clientes sem reunião marcada.'],
+            'Um calendário com as reuniões, os prazos de tarefas e os retornos de leads, e abaixo o que pede atenção nos acompanhamentos: reuniões dos próximos 7 dias, tarefas vencidas, demandas para responder, atas por registrar e clientes sem reunião marcada.'],
         ['recebimentos', 'Recebimentos', 'recebimentos', 'Recebimentos do profissional: honorários e comissões por mês',
             'Quanto entra por mês: honorários fixos por cliente, comissão de seguros, percentual sobre patrimônio e comissão de consórcio. O Cerne prevê e você dá baixa quando recebe. Só você vê esta tela.'],
         ['leads', 'Leads', 'leads', 'Funil de leads de consultoria e de seguros',
