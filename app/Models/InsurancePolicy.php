@@ -280,7 +280,7 @@ class InsurancePolicy extends Model
     }
 
     /**
-     * Iniciais da seguradora para o selo — "Icatu Seguros" vira "IC".
+     * Iniciais da seguradora para o selo — "Icatu" vira "IC".
      */
     public function insurerInitials(): string
     {

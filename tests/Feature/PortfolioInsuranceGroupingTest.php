@@ -124,7 +124,7 @@ class PortfolioInsuranceGroupingTest extends TestCase
         self::assertSame('160.50', $resumo['mensal']);
         self::assertArrayNotHasKey('cobertura', $resumo, 'capitais de tipos diferentes não se somam');
         $tela->assertSee('R$ 160,50')->assertDontSee('R$ 150,0 mil');
-        self::assertSame(['Icatu Seguros', 'Porto Seguro'], $resumo['seguradoras']->all());
+        self::assertSame(['Icatu', 'Porto Seguro'], $resumo['seguradoras']->all());
     }
 
     // ---- ordem e visibilidade
@@ -152,7 +152,7 @@ class PortfolioInsuranceGroupingTest extends TestCase
         $linhas = $this->tela()->viewData('grouped')->first()['pessoas']->first()['linhas'];
 
         self::assertSame(
-            [['Automóvel', 'Porto Seguro'], ['Vida', 'Azos'], ['Vida', 'Icatu Seguros']],
+            [['Automóvel', 'Porto Seguro'], ['Vida', 'Azos'], ['Vida', 'Icatu']],
             $linhas->map(fn ($l) => [$l['policy']->insurance_type->label(), $l['seguradora']])->all(),
         );
     }
@@ -181,7 +181,7 @@ class PortfolioInsuranceGroupingTest extends TestCase
 
         $tela = $this->tela();
 
-        self::assertSame(['Icatu Seguros'], $tela->viewData('seguradoras')->all());
+        self::assertSame(['Icatu'], $tela->viewData('seguradoras')->all());
 
         // O link antigo (?seguradora=ICATU) continua achando as duas.
         $tela->set('seguradora', 'ICATU');
@@ -302,7 +302,7 @@ class PortfolioInsuranceGroupingTest extends TestCase
         $tela = $this->tela();
 
         self::assertSame(['Vida'], $tela->viewData('tipos')->map->label()->all());
-        self::assertSame(['Icatu Seguros'], $tela->viewData('seguradoras')->all());
+        self::assertSame(['Icatu'], $tela->viewData('seguradoras')->all());
     }
 
     // ---- isolamento

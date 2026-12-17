@@ -31,7 +31,7 @@ use Livewire\Component;
  *
  * Filtros (todos na URL, para link e voltar do navegador): busca livre, tipo de seguro, seguradora e
  * situação (vencendo em 30 dias, ou dados incompletos). A seguradora é comparada pelo nome oficial, então
- * "ICATU" e "Icatu Seguros" são a mesma.
+ * "ICATU", "Icatu Seguros" e "Icatu" são a mesma.
  *
  * Também é aqui que o CORRETOR vincula um cliente novo — ele não tem a
  * tela de carteira do consultor (PortfolioOverview), então o formulário de

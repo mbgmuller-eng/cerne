@@ -123,7 +123,7 @@ class PolicyCertificateImportTest extends TestCase
         self::assertSame($this->perfil->id, $apolice->profile_id);
         self::assertSame($this->titular->id, $apolice->member_id);
         self::assertSame(InsuranceType::Vida, $apolice->insurance_type);
-        self::assertSame('Icatu Seguros', $apolice->insurer_name);
+        self::assertSame('Icatu', $apolice->insurer_name);
         self::assertSame('91.100.576', $apolice->policy_number);
         self::assertSame('105319.64', $apolice->coverage_amount, 'o capital da apólice é o de morte');
         self::assertSame('297.50', $apolice->monthly_premium);

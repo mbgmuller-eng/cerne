@@ -252,14 +252,14 @@ class InsuranceDisplayStandardsTest extends TestCase
     {
         $antiga = $this->apolice(['policy_number' => '91.626.226', 'insurer_name' => 'ICATU', 'coverage_amount' => '1000000.00', 'monthly_premium' => '839.85']);
         $antiga->forceFill(['updated_at' => now()->subDay()])->saveQuietly();
-        $this->apolice(['policy_number' => '91626226', 'insurer_name' => 'Icatu Seguros S/A', 'coverage_amount' => '1043917.20', 'monthly_premium' => '952.30']);
+        $this->apolice(['policy_number' => '91626226', 'insurer_name' => 'Icatu Capitalização', 'coverage_amount' => '1043917.20', 'monthly_premium' => '952.30']);
 
-        // "Icatu Seguros S/A" não é uma grafia conhecida, então ainda conta como outra seguradora.
+        // "Icatu Capitalização" não é uma grafia conhecida, então ainda conta como outra seguradora.
         $vida = Livewire::test(InsuranceIndex::class)->viewData('byType')['vida'];
         self::assertSame(2, $vida['quantidade']);
 
         // Com a mesma seguradora ("ICATU" e "Icatu Seguros" são a mesma) e o mesmo número, é um cadastro só.
-        InsurancePolicy::query()->where('insurer_name', 'Icatu Seguros S/A')->update(['insurer_name' => 'Icatu Seguros']);
+        InsurancePolicy::query()->where('insurer_name', 'Icatu Capitalização')->update(['insurer_name' => 'Icatu Seguros']);
 
         $vida = Livewire::test(InsuranceIndex::class)->viewData('byType')['vida'];
         self::assertSame(1, $vida['quantidade']);

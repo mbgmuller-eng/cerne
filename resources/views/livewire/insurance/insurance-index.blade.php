@@ -87,7 +87,7 @@
 
                 <div>
                     <label class="block text-xs font-medium text-slate-500 dark:text-slate-400">Seguradora</label>
-                    <input type="text" wire:model="policyInsurerName" list="known-insurers" class="input mt-1.5" placeholder="Ex.: Icatu Seguros">
+                    <input type="text" wire:model="policyInsurerName" list="known-insurers" class="input mt-1.5" placeholder="Ex.: Icatu">
                     <datalist id="known-insurers">
                         @foreach ($knownInsurers as $nomeSeguradora)
                             <option value="{{ $nomeSeguradora }}"></option>

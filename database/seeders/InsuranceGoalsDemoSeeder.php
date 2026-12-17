@@ -61,7 +61,7 @@ class InsuranceGoalsDemoSeeder extends Seeder
         InsurancePolicy::create([
             'member_id' => $ana->id,
             'insurance_type' => InsuranceType::Vida,
-            'insurer_name' => 'Icatu Seguros',
+            'insurer_name' => 'Icatu',
             'policy_number' => 'IC-2024-88431',
             'coverage_amount' => '850000.00',
             'coverages' => [

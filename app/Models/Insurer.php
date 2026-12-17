@@ -41,7 +41,14 @@ class Insurer extends Model
         'sul america' => 'SulAmérica',
         'bradesco' => 'Bradesco Seguros',
         'bradesco seguro' => 'Bradesco Seguros',
-        'icatu' => 'Icatu Seguros',
+        // A Icatu é só "Icatu" em tudo (decisão do dono em 2026-12-17): toda grafia conhecida volta ao nome oficial.
+        'icatu seguros' => 'Icatu',
+        'icatu seguro' => 'Icatu',
+        'icatu seguros s/a' => 'Icatu',
+        'icatu seguros s.a.' => 'Icatu',
+        'icatu seguros s.a' => 'Icatu',
+        'icatu seguros sa' => 'Icatu',
+        'icatu novo essencial' => 'Icatu',
         'tokio' => 'Tokio Marine',
         'tokio marine seguradora' => 'Tokio Marine',
         'liberty' => 'Liberty Seguros',
@@ -104,7 +111,7 @@ class Insurer extends Model
     }
 
     /**
-     * Devolve o nome oficial de uma seguradora a partir de qualquer grafia ("ICATU", "Icatu", "icatu seguros"),
+     * Devolve o nome oficial de uma seguradora a partir de qualquer grafia ("ICATU", "Icatu Seguros", "icatu novo essencial"),
      * para as telas que juntam vários clientes não tratarem a mesma seguradora como duas. Nome que não bate com
      * nenhuma aprovada nem apelido conhecido volta como veio (só sem espaços nas pontas). Não mexe em dado
      * gravado: a apólice continua com o texto que foi digitado.

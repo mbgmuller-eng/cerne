@@ -40,7 +40,7 @@ use Illuminate\Support\Str;
  */
 class PolicyCertificateImporter
 {
-    public const INSURER = 'Icatu Seguros';
+    public const INSURER = 'Icatu';
 
     /** Nota mínima para aplicar sozinho: nome igual, ou nome contido com primeiro e último iguais. */
     private const MIN_SCORE = 80;
